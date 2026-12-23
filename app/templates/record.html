@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}My record{% endblock %}
+{% block body %}
+<h1>My record</h1>
+<p class="dim">Every line checked before tip-off, saved as it was and never edited. If the model is calibrated, the two rates below match once there are enough lines.</p>
+<section class="card"><h2>Predicted against actual over rate</h2>
+{% if buckets %}<table><thead><tr><th>Predicted over</th><th>Lines</th><th>Average predicted</th><th>Actually over</th></tr></thead><tbody>
+{% for b in buckets %}<tr><td>{{ b.bucket }}</td><td>{{ b.n }}</td><td>{{ '%.0f%%'|format(100 * b.predicted) }}</td><td>{{ '%.0f%%'|format(100 * b.actual) }}{% if b.n < 30 %} <span class="dim">few lines</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+<p class="dim">If you check the same line again, only the last check before tip-off counts. Voids are left out.</p>
+{% else %}<p>Nothing graded yet. Lines are graded once the game's box score is in the database.</p>{% endif %}
+</section>
+<section class="card"><h2>Lines checked</h2>
+{% if checks %}<table><thead><tr><th>Player</th><th>Checked (ET)</th><th>Line</th><th>P(over)</th><th>Actual</th><th>Result</th><th>Model</th></tr></thead><tbody>
+{% for c in checks %}<tr><td>{{ c.full_name }}</td><td>{{ c.checked_at_et.strftime('%-d %b %H:%M') }}</td><td>{{ stats[c.stat] }} {{ c.line }}</td><td>{{ '%.0f%%'|format(100 * c.p_over) }}</td><td>{{ '–' if isna(c.actual) else c.actual|int }}</td><td>{{ c.result }}{{ '' if c.counts else ' (superseded)' }}</td><td>{{ c.model_version }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p>No lines checked yet. Pick a player from <a href="/">tonight's games</a>.</p>{% endif %}
+</section>
+{% endblock %}

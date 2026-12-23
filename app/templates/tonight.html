@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{ day.strftime('%A %-d %B') }}</h1>
+{% if fresh.latest_report and (now - fresh.latest_report).total_seconds() > 43200 %}
+<p class="warn">The latest injury report is more than 12 hours old. Run <code>.venv/bin/python -m ml.data.ingest_injuries --start-date {{ now.date() }}</code></p>
+{% endif %}
+{% if not games %}<p>No games are cached for this date. Run <code>.venv/bin/python -m ml.data.update</code> with the VPN off.</p>{% else %}
+<label>Find a player<input id="search" type="search" autocomplete="off" autofocus></label>
+<p id="none" class="dim" hidden>Nobody on this slate matches.</p>
+{% for g in games %}
+<section class="card game">
+<h2>{{ g.away }} at {{ g.home }} <span class="dim">{{ 'time to be decided' if isna(g.tipoff) else g.tipoff.strftime('%-I:%M %p') ~ ' ET' }}</span></h2>
+<div class="two">
+{% for team, players in g.teams %}
+<table><thead><tr><th>{{ team }}</th><th>Exp. min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>3s</th></tr></thead><tbody>
+{% for p in players %}
+<tr data-name="{{ p.full_name|lower }}"><td><a href="/player/{{ day }}/{{ p.game_id }}/{{ p.player_id }}">{{ p.full_name }}</a>{% if p.status and not isna(p.status) %} <span class="warn">{{ p.status }}</span>{% endif %}</td>
+<td>{{ '%.0f'|format(p.expected_minutes) }}</td>
+{% for s in stats %}<td>{{ '%.1f'|format(p[s ~ '_q'][3]) }}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody></table>
+{% endfor %}
+</div></section>
+{% endfor %}
+<p class="dim">Stats are projected medians if he plays. Expected minutes already include the chance he sits out.</p>
+<script>
+const box = document.getElementById('search');
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+box.addEventListener('input', () => {
+  const q = plain(box.value.trim()); let any = false;
+  document.querySelectorAll('.game').forEach(game => {
+    let hit = false;
+    game.querySelectorAll('tr[data-name]').forEach(row => { row.hidden = !plain(row.dataset.name).includes(q); hit ||= !row.hidden; });
+    game.hidden = !hit; any ||= hit;
+  });
+  document.getElementById('none').hidden = any;
+});
+</script>
+{% endif %}
+{% endblock %}

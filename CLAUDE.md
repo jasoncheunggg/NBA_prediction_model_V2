@@ -44,6 +44,7 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 - `ml/data/`: ingestion. `update.py` is the one nba_api batch; `ingest_injuries.py` is separate.
 - `ml/features/`: point-in-time features. `ml/models/`: training and the saved bundle.
 - `ml/slate.py`: projections for a date. The app calls this; it never calls nba_api.
+- `line_checks` is append-only, enforced by a database trigger. Grades are computed, never stored.
 - `ml/evaluation/`: backtests. `salvage/` (gitignored): the abandoned project, reference only.
 - Flow: candidate pool → availability model → expected minutes → player features → quantiles
   per stat → `prob_exceeds(line)`.
@@ -85,6 +86,7 @@ docker compose up -d                      # database
 .venv/bin/python -m ml.data.update        # nba_api batch: VPN OFF
 .venv/bin/python -m ml.data.ingest_injuries --start-date YYYY-MM-DD
 .venv/bin/python -m ml.data.validate      # data checks
+.venv/bin/python -m app.main              # the page, http://127.0.0.1:8000
 .venv/bin/python -m ml.slate              # tonight in the terminal
 .venv/bin/python -m pytest -q
 ```

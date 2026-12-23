@@ -129,7 +129,7 @@ def main() -> None:
                     ("AST", r.assists_q), ("3PM", r.three_pointers_made_q),
                 )
             )
-            print(f"  {r.team} {r.full_name:<26}{r.expected_minutes:5.1f} min  {cells}  {r.status or ''}")
+            print(f"  {r.team} {r.full_name:<26}{r.expected_minutes:5.1f} min  {cells}  {r.status if isinstance(r.status, str) else ''}")
     if args.line and args.player:
         stat, line = args.line[0], float(args.line[1])
         stat = {"threes": "three_pointers_made"}.get(stat, stat)
