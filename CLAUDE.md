@@ -41,7 +41,8 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 
 - `app/`: SQLAlchemy models (`models/raw.py` = NBA data, `models/slate.py` = ours) and the
   FastAPI page (server-rendered Jinja2, no React).
-- `ml/data/`: ingestion. `update.py` is the one nba_api batch; `ingest_injuries.py` is separate.
+- `ml/data/`: ingestion. `update.py` is the one nba_api batch; `ingest_injuries.py`
+  is separate. `ml/daily.py` runs both and is the command the owner uses.
 - `ml/features/`: point-in-time features. `ml/models/`: training and the saved bundle.
 - `ml/slate.py`: projections for a date. The app calls this; it never calls nba_api.
 - `line_checks` is append-only, enforced by a database trigger. Grades are computed, never stored.
@@ -83,8 +84,8 @@ Python 3.12 in `.venv` (pinned; not the `class` env). Postgres 16 in Docker on p
 
 ```bash
 docker compose up -d                      # database
-.venv/bin/python -m ml.data.update        # nba_api batch: VPN OFF
-.venv/bin/python -m ml.data.ingest_injuries --start-date YYYY-MM-DD
+.venv/bin/python -m ml.daily              # everything, once a day: VPN OFF (calls nba_api)
+.venv/bin/python -m ml.daily --injuries   # injury reports only: VPN on or off
 .venv/bin/python -m ml.data.validate      # data checks
 .venv/bin/python -m app.main              # the page, http://127.0.0.1:8000
 .venv/bin/python -m ml.slate              # tonight in the terminal

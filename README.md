@@ -9,10 +9,12 @@ Start Docker Desktop, then from this folder:
 
 ```bash
 docker compose up -d
-.venv/bin/python -m ml.data.update                                  # VPN OFF, about a minute
-.venv/bin/python -m ml.data.ingest_injuries --start-date 2026-12-23 # last date you ran it; VPN on or off
-.venv/bin/python -m app.main                                        # http://127.0.0.1:8000
+.venv/bin/python -m ml.daily       # VPN OFF, about a minute
+.venv/bin/python -m app.main       # http://127.0.0.1:8000
 ```
 
-Run the injury command again close to tip-off for late scratches. The page picks up new data
-by itself; refresh it.
+Close to tip-off, pick up late scratches (VPN on or off), then refresh the page:
+
+```bash
+.venv/bin/python -m ml.daily --injuries
+```

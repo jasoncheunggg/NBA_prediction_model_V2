@@ -4,8 +4,7 @@
     python -m ml.slate --date 2026-12-25 --team BOS
     python -m ml.slate --player "Jayson Tatum" --line points 26.5
 
-Reads only the database. Run `python -m ml.data.update` (VPN off) and
-`python -m ml.data.ingest_injuries` first.
+Reads only the database. Run `python -m ml.daily` first.
 """
 
 from __future__ import annotations
@@ -108,7 +107,7 @@ def main() -> None:
         rows = project_slate(session, bundle, day)
     print(f"{day} (New York) | model {bundle.version}, trained through {bundle.train_through}")
     if rows.empty:
-        raise SystemExit("No games cached for this date. Has python -m ml.data.update been run?")
+        raise SystemExit("No games cached for this date. Has python -m ml.daily been run?")
     if not args.all and not args.player:
         rows = rows[(rows["expected_minutes"] >= MIN_EXPECTED_MINUTES) & (rows["status"] != "Out")]
     if args.team:

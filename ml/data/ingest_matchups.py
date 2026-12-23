@@ -332,6 +332,11 @@ def ingest_matchups(
                 session.commit()
                 continue
 
+            if written == 0 and stored_season_type == "playin" and season >= current_season():
+                # Expected until April. Not logged at all, so it is simply asked again.
+                logger.info("%s: no play-in games yet", key)
+                continue
+
             if written == 0:
                 # A unit that produced nothing is not a completed unit. Recording it
                 # as a success would let the resume logic skip it forever, so a
