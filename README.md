@@ -2,6 +2,7 @@
 
 A local tool for checking player-prop lines. Rules and architecture: [CLAUDE.md](CLAUDE.md).
 Model results: [docs/results.md](docs/results.md).
+How the model and app work: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Every day
 
