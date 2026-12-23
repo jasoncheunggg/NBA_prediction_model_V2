@@ -109,7 +109,7 @@ def show(request: Request, odds: str = "", message: str = "", session: Session =
         try:
             decimal = parlay.decimal_odds(odds)
         except ValueError:
-            message = "Write the odds like +450, -120 or 5.50."
+            message = parlay.ODDS_HELP
     message = message or parlay.impossible(as_legs(priced)) or ""
     day = next_game_day(session)
     slate = get_slate(session, day)
@@ -181,7 +181,7 @@ def save(
     try:
         decimal = parlay.decimal_odds(odds) if odds.strip() else None
     except ValueError:
-        return back(legs, "Not saved: write the odds like +450, -120 or 5.50.", odds)
+        return back(legs, f"Not saved. {parlay.ODDS_HELP}", odds)
     result, now = evaluate(priced, decimal), nba_now()
     if any(x["problem"] == "already tipped off" for x in priced):
         return back(legs, "Not saved: a game has already tipped off.", odds)

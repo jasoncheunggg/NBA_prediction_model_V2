@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -107,27 +108,48 @@ def hit_distribution(p: np.ndarray, matrix: np.ndarray, *, draws: int = DRAWS) -
     return np.bincount(hits, minlength=n + 1) / len(hits)
 
 
-def american(probability: float) -> str:
-    """Fair American odds for a probability."""
-    if not 0 < probability < 1:
-        return "–"
-    if probability >= 0.5:
-        return f"-{100 * probability / (1 - probability):.0f}"
-    return f"+{100 * (1 - probability) / probability:.0f}"
+def as_fraction(profit: float) -> str:
+    """Profit per unit staked in the owner's style: 3/1, 22/10, 45/100. Rounded."""
+    if profit >= 10 or abs(profit - round(profit)) < 0.05 and profit >= 0.95:
+        return f"{profit:.0f}/1"
+    return f"{profit * 10:.0f}/10" if profit >= 1 else f"{max(profit * 100, 1):.0f}/100"
+
+
+def offered_fraction(decimal: float) -> str:
+    """Odds the owner typed, as an exact fraction: 3.2 -> 22/10, 3.75 -> 11/4."""
+    profit = decimal - 1
+    for denominator in (1, 10):
+        if abs(profit * denominator - round(profit * denominator)) < 1e-6:
+            return f"{profit * denominator:.0f}/{denominator}"
+    exact = Fraction(profit).limit_denominator(1000)
+    return f"{exact.numerator}/{exact.denominator}"
+
+
+ODDS_HELP = "Write the odds as a fraction, like 22/10 or 3/1."
 
 
 def decimal_odds(value: str) -> float:
-    """Reads "+450", "-120" or "5.5" as decimal odds. ValueError if it is none of them."""
-    value = value.strip()
+    """Reads "22/10" as decimal odds; "+220" and "3.20" work too. ValueError otherwise.
+
+    A bare "3" is refused: it could mean 3/1 or decimal 3, which pay differently.
+    """
+    value = value.strip().lower()
+    if value in ("evens", "even"):
+        return 2.0
+    if "/" in value:
+        top, bottom = (float(part) for part in value.split("/"))
+        if not (0 < top < 1e6 and 0 < bottom < 1e6):
+            raise ValueError(ODDS_HELP)
+        return 1 + top / bottom
     number = float(value)
     if not np.isfinite(number):
-        raise ValueError("odds must be a number")
+        raise ValueError(ODDS_HELP)
     if value[:1] in "+-":
         if abs(number) < 100:
             raise ValueError("American odds are at least 100")
         return 1 + (number / 100 if number > 0 else 100 / -number)
-    if not 1 < number < 100_000 or number >= 100 and "." not in value:
-        raise ValueError("write American odds with + or -, or decimal odds above 1")
+    if "." not in value or not 1 < number < 100_000:
+        raise ValueError(ODDS_HELP)
     return number
 
 
@@ -151,8 +173,7 @@ def evaluate(legs: list[Leg], *, odds: float | None = None) -> dict:
         "stressed": float(hit_distribution(p - STRESS, matrix)[-1]),
         "counts": counts.tolist(),
         "one_short": float(counts[-2]),
-        "fair_decimal": 1 / joint if joint else None,
-        "fair_american": american(joint),
+        "fair": as_fraction(1 / joint - 1) if joint else "–",
         "same_game": any(relationship(a, b) for i, a in enumerate(legs) for b in legs[:i]),
     }
     if odds is not None:

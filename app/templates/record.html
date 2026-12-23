@@ -19,7 +19,7 @@
 {% if parlays %}
 {% if summary %}<p>{{ summary.n }} finished: {{ summary.won }} won, against {{ '%.1f'|format(summary.expected) }} expected.{% if summary.n < 30 %} <span class="dim">Too few to judge.</span>{% endif %}</p>{% endif %}
 <table><thead><tr><th>Legs</th><th>Saved (ET)</th><th>Chance</th><th>Odds</th><th>Result</th></tr></thead><tbody>
-{% for x in parlays %}<tr><td>{% for l in x.legs %}{{ l.name }} {{ 'over' if l.over else 'under' }} {{ l.line }} {{ stats[l.stat]|lower }}{% if l.result != 'pending' %} <span class="dim">{{ l.result }}</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</td><td>{{ x.check.checked_at_et.strftime('%-d %b %H:%M') }}</td><td>{{ '%.1f%%'|format(100 * x.check.p_all) }}</td><td>{{ '%.2f'|format(x.check.decimal_odds) if x.check.decimal_odds else '–' }}</td><td>{{ x.result }}</td></tr>{% endfor %}
+{% for x in parlays %}<tr><td>{% for l in x.legs %}{{ l.name }} {{ 'over' if l.over else 'under' }} {{ l.line }} {{ stats[l.stat]|lower }}{% if l.result != 'pending' %} <span class="dim">{{ l.result }}</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</td><td>{{ x.check.checked_at_et.strftime('%-d %b %H:%M') }}</td><td>{{ '%.1f%%'|format(100 * x.check.p_all) }}</td><td>{{ offered_fraction(x.check.decimal_odds) if x.check.decimal_odds else '–' }}</td><td>{{ x.result }}</td></tr>{% endfor %}
 </tbody></table>
 <p class="dim">Saving the same parlay twice counts twice. Parlays with a void leg are left out of the totals. A cancelled game stays pending; a postponed one is graded when it is played, though a book may have voided it.</p>
 {% else %}<p>No parlays saved yet. <a href="/parlay">Build one</a>.</p>{% endif %}

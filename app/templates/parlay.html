@@ -31,11 +31,10 @@
 
 {% if result %}
 <section class="card"><h2>All {{ legs|length }} legs hit</h2>
-<div class="odds"><div>Chance<b>{{ small(result.p) }}</b></div><div>Fair odds<b>{{ result.fair_american }}</b></div>{% if result.odds %}<div>Value at {{ odds }}<b>{{ '%+.0f%%'|format(100 * result.value) }}</b></div>{% endif %}</div>
-<form id="odds" method="get" action="/parlay" style="margin:12px 0"><label>Odds you are offered<input name="odds" value="{{ odds }}" placeholder="+450 or 5.50" size="12"></label><button>Compare</button></form>
+<div class="odds"><div>Chance<b>{{ small(result.p) }}</b></div><div>Fair odds<b>{{ result.fair }}</b></div>{% if result.odds %}<div>Value at {{ odds }}<b>{{ '%+.0f%%'|format(100 * result.value) }}</b></div>{% endif %}</div>
+<form id="odds" method="get" action="/parlay" style="margin:12px 0"><label>Odds you are offered<input name="odds" value="{{ odds }}" placeholder="22/10" size="12"></label><button>Compare</button></form>
 <table><tbody>
 {% if result.odds %}<tr><td>Chance needed to break even at {{ odds }}</td><td>{{ small(result.break_even) }}</td></tr>{% endif %}
-<tr><td>Fair odds, decimal</td><td>{{ '%.2f'|format(result.fair_decimal) if result.fair_decimal else '–' }}</td></tr>
 <tr><td>If every leg were 3 percentage points less likely</td><td>{{ small(result.stressed) }}{% if result.odds %} ({{ '%+.0f%%'|format(100 * result.stressed_value) }} value){% endif %}</td></tr>
 <tr><td>If the legs were unrelated (simply multiplied)</td><td>{{ small(result.independent) }}</td></tr>
 <tr><td>Misses by exactly one leg</td><td>{{ small(result.one_short) }}</td></tr>
@@ -43,7 +42,7 @@
 <tr><td>Everyone plays</td><td>{{ pc(result.all_play) }}</td></tr>
 </tbody></table>
 {% if result.odds %}<p class="dim">Value is the average return per unit staked if the model were exactly right. {% if result.value > 0 and result.stressed_value <= 0 %}<span class="warn">It disappears if each leg is only 3 percentage points less likely, so treat it as no value.</span>{% endif %}</p>{% endif %}
-<p class="dim">{% if result.same_game %}Legs in the same game are linked, using how those stats moved together in past seasons.{% else %}Legs in different games are treated as unrelated.{% endif %} Small errors in each leg multiply, so a parlay is less certain than a single line. Assumes everyone plays; books usually drop a void leg and change the payout.</p>
+<p class="dim">Fair odds are where the bet breaks even if the chance is right; better than that is value. {% if result.same_game %}Legs in the same game are linked, using how those stats moved together in past seasons.{% else %}Legs in different games are treated as unrelated.{% endif %} Small errors in each leg multiply, so a parlay is less certain than a single line. Assumes everyone plays; books usually drop a void leg and change the payout.</p>
 <button form="odds" formmethod="post" formaction="/parlay/save" name="seen" value="{{ result.p }}">Save to my record</button>
 </section>
 {% endif %}

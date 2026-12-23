@@ -36,13 +36,13 @@ def test_build_price_and_save(session, client, slate) -> None:  # noqa: F811
     assert "Add at least one more leg" in _add(client, slate, "points").text
     page = _add(client, slate, "three_pointers_made")
     assert "All 2 legs hit" in page.text and "Legs in the same game are linked" in page.text
-    assert "Value at +450" in client.get("/parlay", params={"odds": "+450"}).text
-    assert "Saved to your record" in client.post("/parlay/save", data={"odds": "+450"}).text
+    assert "Value at 45/10" in client.get("/parlay", params={"odds": "45/10"}).text
+    assert "Saved to your record" in client.post("/parlay/save", data={"odds": "45/10"}).text
     assert _saved(session) == 1
     saved = session.execute(text("SELECT p_all, p_independent, decimal_odds FROM parlay_checks "
                                  "WHERE model_version = 'test'")).one()
     assert saved.p_all > saved.p_independent > 0.2 and saved.decimal_odds == 5.5
-    assert "Parlays saved" in client.get("/record").text
+    assert "45/10" in client.get("/record").text
     with pytest.raises(DBAPIError, match="append-only"):
         session.execute(text("DELETE FROM parlay_checks"))
 
@@ -72,7 +72,7 @@ def test_typed_odds_and_a_changed_chance(session, client, slate) -> None:  # noq
     page = _add(client, slate, "assists").text
     # One form holds the odds and both buttons, so odds typed but not compared are kept.
     assert 'form="odds" formmethod="post" formaction="/parlay/save"' in page
-    moved = client.post("/parlay/save", data={"odds": "+300", "seen": 0.5}).text
+    moved = client.post("/parlay/save", data={"odds": "3/1", "seen": 0.5}).text
     assert "new data moved the chance" in moved and _saved(session) == 0
 
 

@@ -27,6 +27,7 @@ from app.core.db import SessionLocal, get_db
 from ml.data.utils.db import ensure_tables
 from ml.data.utils.seasons import nba_now, nba_today
 from ml.models.bundle import Bundle, load
+from ml.models.parlay import offered_fraction
 from ml.models.quantiles import line_chances
 from ml.slate import MIN_EXPECTED_MINUTES, project_slate
 
@@ -42,7 +43,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="NBA Props", lifespan=lifespan)
 app.include_router(slip.router)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-templates.env.globals.update(stats=record.STATS, isna=pd.isna)
+templates.env.globals.update(stats=record.STATS, isna=pd.isna, offered_fraction=offered_fraction)
 
 _slates: dict[tuple, pd.DataFrame] = {}
 _lock = threading.Lock()

@@ -7,8 +7,8 @@ import pytest
 from scipy.stats import multivariate_normal, norm
 
 from ml.models.parlay import (
-    Leg, american, correlation_matrix, decimal_odds, evaluate, hit_distribution, key,
-    impossible, load_correlations, pair_correlation,
+    Leg, as_fraction, correlation_matrix, decimal_odds, evaluate, hit_distribution, key,
+    impossible, load_correlations, offered_fraction, pair_correlation,
 )
 from ml.models.player_statlines import STATLINE_TARGETS
 
@@ -77,20 +77,33 @@ def test_value_against_offered_odds() -> None:
     assert out["stressed_value"] < out["value"]
 
 
-@pytest.mark.parametrize(("text", "expected"), [("+450", 5.5), ("-120", 1 + 100 / 120), ("5.5", 5.5), (" 2 ", 2.0)])
+@pytest.mark.parametrize(("text", "expected"), [("+450", 5.5), ("-120", 1 + 100 / 120), ("5.5", 5.5), (" 22/10 ", 3.2), ("3/1", 4.0), ("1 / 2", 1.5), ("evens", 2.0)])
 def test_odds_formats(text, expected) -> None:
     assert decimal_odds(text) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize("text", ["", "abc", "450", "1", "+50", "0.5", "nan", "+nan", "inf", "+inf"])
+@pytest.mark.parametrize("text", ["", "abc", "450", "1", "+50", "0.5", "nan", "+nan", "inf", "+inf", "3", "3/0", "0/5", "-3/1", "3/1/2", "nan/1"])
 def test_unclear_odds_are_refused(text) -> None:
     """"450" is probably a forgotten plus sign; guessing would flip the value."""
     with pytest.raises(ValueError):
         decimal_odds(text)
 
 
-def test_american() -> None:
-    assert american(0.2) == "+400" and american(0.6) == "-150" and american(0.0) == "–"
+@pytest.mark.parametrize(
+    ("profit", "text"),
+    [(3.0, "3/1"), (1.9, "19/10"), (2.21, "22/10"), (1.0, "1/1"), (0.98, "1/1"), (0.45, "45/100"),
+     (9.98, "10/1"), (14.3, "14/1"), (0.001, "1/100")],
+)
+def test_fair_odds_as_a_fraction(profit, text) -> None:
+    assert as_fraction(profit) == text
+
+
+@pytest.mark.parametrize("text", ["22/10", "3/1", "11/4", "1/1", "8/11", "100/30"])
+def test_typed_fractions_survive_saving(text) -> None:
+    top, bottom = map(int, text.split("/"))
+    shown = offered_fraction(decimal_odds(text))
+    assert eval(shown) == pytest.approx(top / bottom)
+    assert text == "100/30" or eval(text) == eval(shown)
 
 
 def test_a_stars_stats_are_less_linked_than_a_role_players() -> None:

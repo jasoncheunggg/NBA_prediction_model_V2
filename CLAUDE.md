@@ -69,6 +69,7 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
   `python -m ml.evaluation.parlay_correlation --save`.
 - Stats are whole numbers, so a whole-number line can push. Use `line_chances`, not
   `prob_exceeds`, for anything shown to the owner; parlays accept only .5 lines.
+- Show odds as fractions in the owner's style (3/1, 22/10), never American or decimal.
 - A new feature stays only if it beats the active model on the same held-out games.
 - Model versions are never overwritten. `ml/models/active_model.txt` names the served one.
 - Results live in [docs/results.md](docs/results.md), never here.
