@@ -1,0 +1,60 @@
+"""Daily catch-up: everything that needs stats.nba.com, in one VPN-off batch.
+
+    python -m ml.data.update                 # VPN OFF. Safe to stop and re-run.
+    python -m ml.data.ingest_injuries --start-date 2026-12-20   # VPN on or off
+
+The current season is always re-pulled (a handful of season-level calls, which also
+picks up the league's stat corrections). Only starters cost one call per new game.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import text
+
+from ml.data.ingest_box_scores import ingest_box_scores
+from ml.data.ingest_games import ingest_games
+from ml.data.ingest_matchups import ingest_matchups
+from ml.data.ingest_reference import ingest_players
+from ml.data.ingest_schedule import ingest_schedule
+from ml.data.ingest_starters import ingest_starters
+from ml.data.utils.db import ensure_tables, session_scope
+from ml.data.utils.nba_api_client import check_connectivity
+from ml.data.utils.seasons import current_season
+
+logger = logging.getLogger("update")
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s")
+    check_connectivity()
+    ensure_tables()
+    seasons = [current_season()]
+    with session_scope() as session:
+        ingest_schedule(session)
+        ingest_players(session, seasons, force=False)
+        session.commit()
+        ingest_games(session, seasons)
+        ingest_box_scores(session, seasons)
+        ingest_matchups(session, seasons)
+        ingest_starters(session, seasons)
+        failed = session.execute(
+            text(
+                "SELECT source, key FROM ingestion_log WHERE status = 'failed' "
+                "AND updated_at > now() - interval '1 hour' AND source <> 'injuries' "
+                # No play-in before April: an empty answer is expected, not a failure.
+                "AND NOT (source = 'matchups' AND key LIKE '%:playin')"
+            )
+        ).all()
+        latest = session.scalar(text("SELECT max(game_date) FROM games WHERE NOT cancelled"))
+    logger.info("latest finished game in the DB: %s", latest)
+    if failed:
+        logger.error("%d unit(s) failed, re-run to retry: %s", len(failed), failed[:10])
+        return 1
+    logger.info("nba_api batch complete. The VPN can go back on.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,86 @@
+# NBA player props
+
+A local tool for one person, on one Mac. Pick a player in tonight's slate, type a line
+(points / rebounds / assists / threes), and see P(over), P(under), the projected median, a
+10–90% range, the expected minutes behind them, and a defensive-matchup panel. Lines are
+typed by hand. The owner is still learning: explain non-obvious choices in commit messages.
+
+Out of scope for the MVP: odds APIs, deployment, accounts, parlays, team-game forecasts, a
+separate frontend framework.
+
+## Known issue: VPNs block stats.nba.com
+
+Through a VPN, nba_api calls hang and end in ReadTimeout. That says nothing about whether the
+data exists, so never read it as "no data for that season". nba_api scripts stay standalone,
+resumable and fail-fast: a short timeout and one quick connectivity check that prints
+"stats.nba.com unreachable: is the VPN on?". The injury-report CDN works through a VPN.
+
+## Non-negotiables
+
+*Owner's section: never weaken or remove it without asking.*
+
+- No leakage. Features use only data from strictly before the game. Use PREDICTED minutes,
+  never actual. Chronological splits only. Accuracy that looks too good is a bug to hunt.
+- Select features from an explicit list, never by name prefix.
+- Leave missing values as NaN; no imputation.
+- Never fuzzy-match player names.
+- Say "edge"/"value", never "arbitrage". Don't claim to beat the books.
+- Keep it small: no new frameworks or layers without a concrete reason.
+
+## Architecture
+
+- `app/`: SQLAlchemy models (`models/raw.py` = NBA data, `models/slate.py` = ours) and the
+  FastAPI page (server-rendered Jinja2, no React).
+- `ml/data/`: ingestion. `update.py` is the one nba_api batch; `ingest_injuries.py` is separate.
+- `ml/features/`: point-in-time features. `ml/models/`: training and the saved bundle.
+- `ml/slate.py`: projections for a date. The app calls this; it never calls nba_api.
+- `ml/evaluation/`: backtests. `salvage/` (gitignored): the abandoned project, reference only.
+- Flow: candidate pool → availability model → expected minutes → player features → quantiles
+  per stat → `prob_exceeds(line)`.
+
+## Modelling standards
+
+- **One feature path.** Training and tonight's slate both go through `build_pool` and
+  `add_statline_features`. A test asserts they agree; never add a second path.
+- `player_matchups` holds one total per pair per SEASON, so the current season's total
+  includes later games. Models may read PRIOR seasons only. The page may show the current one.
+- Projections are conditional on the player appearing.
+- Judge models by pinball loss and over/under calibration at half-point lines. Interval
+  coverage misleads for low-count stats such as threes.
+- A new feature stays only if it beats the active model on the same held-out games.
+- Model versions are never overwritten. `ml/models/active_model.txt` names the served one.
+- Results live in [docs/results.md](docs/results.md), never here.
+
+## Data quirks
+
+- All dates and times are New York time (`nba_today()`, `nba_now()`), never the Mac's clock.
+- `LeagueGameLog` returns games in progress (WL is null). They must be dropped.
+- Never mark an empty response, or a season still in progress, as successfully ingested.
+- `games` holds finished games only; upcoming ones are in `scheduled_games`.
+- Starters: use BoxScoreTraditionalV3 first; V2 is missing most games since 2025-26.
+- Injury reports parse from 2019-12-20 and need Java. A missing report for today is not final.
+- Tracked matchups start in 2017-18 and have no playoffs. Don't re-check.
+- Cancelled games are stored 0-0; exclude them everywhere.
+- Name aliases go in `ml/data/utils/player_names.py`, only after checking team and date overlap.
+- The NBA data is scraped: never commit or publish it.
+
+## Environment and commands
+
+Python 3.12 in `.venv` (pinned; not the `class` env). Postgres 16 in Docker on port **5433**
+(the old project owns 5432). No `psql` on the Mac: use
+`docker compose exec postgres psql -U nba -d nba_props`.
+
+```bash
+docker compose up -d                      # database
+.venv/bin/python -m ml.data.update        # nba_api batch: VPN OFF
+.venv/bin/python -m ml.data.ingest_injuries --start-date YYYY-MM-DD
+.venv/bin/python -m ml.data.validate      # data checks
+.venv/bin/python -m ml.slate              # tonight in the terminal
+.venv/bin/python -m pytest -q
+```
+
+## Keeping this file
+
+Lasting rules only: no task lists, progress, session notes, metrics or results. Under ~150
+lines. Update it in the same commit as the change that makes it true. Ask before writing a
+change to the project's direction or architecture.

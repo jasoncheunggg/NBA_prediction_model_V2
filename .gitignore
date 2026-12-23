@@ -1,0 +1,19 @@
+.DS_Store
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.env
+.vscode/
+.idea/
+
+# Scraped NBA data and the salvage kit: not redistributable, never commit.
+/salvage/
+/data/
+# Trained models are rebuildable from the DB (python -m ml.models.train_props).
+ml/models/artifacts/
+graphify-out/
+
+# Private rules and notes.
+CLAUDE.local.md

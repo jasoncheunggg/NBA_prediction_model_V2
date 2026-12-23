@@ -1,0 +1,18 @@
+# Python 3.12. One file: this is a single local app, not a split backend/ml.
+# Model libraries are pinned because joblib artifacts only load reliably with the
+# versions they were saved under.
+fastapi[standard]==0.121.2
+uvicorn[standard]==0.39.0
+jinja2>=3.1,<4
+pydantic-settings==2.12.0
+sqlalchemy==2.0.44
+psycopg2-binary==2.9.11
+pandas==2.3.3
+numpy==2.3.4
+scikit-learn==1.7.2
+catboost==1.2.8
+pyarrow==25.0.0
+nba_api==1.11.4        # stats.nba.com: VPN must be off
+nbainjuries==1.1.1     # injury PDFs: needs Java on PATH; works with the VPN on
+pytest==8.4.2
+httpx==0.28.1
