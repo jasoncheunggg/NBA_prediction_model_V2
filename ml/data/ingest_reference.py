@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+from datetime import datetime, timezone
 from collections.abc import Sequence
 from typing import Any
 
@@ -37,6 +38,7 @@ from nba_api.stats.endpoints.leaguestandings import LeagueStandings
 from nba_api.stats.endpoints.playerindex import PlayerIndex
 from nba_api.stats.static import players as static_players
 from nba_api.stats.static import teams as static_teams
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ml.data.utils.db import (
@@ -50,7 +52,7 @@ from ml.data.utils.db import (
 )
 from ml.data.utils.nba_api_client import NBAApiError, call_endpoint
 from ml.data.utils.seasons import FIRST_INGESTED_SEASON, current_season, season_range
-from app.models import Player, Team
+from app.models import CurrentRoster, Player, Team
 
 logger = logging.getLogger(__name__)
 
@@ -189,6 +191,22 @@ def build_player_rows_from_index(player_index: pd.DataFrame) -> list[dict[str, A
     return rows
 
 
+def replace_current_rosters(session: Session, player_index: pd.DataFrame) -> int:
+    """Store each player's present team. Without it a player traded today would be shown
+    for his old team until his first game with the new one."""
+    known = set(session.scalars(select(Team.team_id)))
+    now = datetime.now(timezone.utc)
+    rows = [
+        {"player_id": int(r["PERSON_ID"]), "team_id": int(r["TEAM_ID"]), "updated_at": now}
+        for r in player_index.to_dict("records")
+        if not pd.isna(r.get("TEAM_ID")) and int(r["TEAM_ID"]) in known
+    ]
+    if rows:
+        session.execute(delete(CurrentRoster))
+        upsert(session, CurrentRoster, rows)
+    return len(rows)
+
+
 def ingest_players(session: Session, seasons: Sequence[str], *, force: bool) -> int:
     """Upsert players: full coverage from static data, positions from PlayerIndex."""
     static_rows = build_player_rows_from_static(static_players.get_players())
@@ -223,6 +241,8 @@ def ingest_players(session: Session, seasons: Sequence[str], *, force: bool) -> 
 
         count = upsert(session, Player, rows)
         written += count
+        if season == current_season():
+            logger.info("current rosters: %d players", replace_current_rosters(session, frames[0]))
         logger.info("Season %s: upserted %d players with positions", season, count)
         log_ingestion(
             session, PLAYERS_SOURCE, season, pulled_status(season), rows_ingested=count

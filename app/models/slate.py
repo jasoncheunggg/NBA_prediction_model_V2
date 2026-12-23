@@ -4,7 +4,17 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -32,3 +42,48 @@ class ScheduledGame(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     __table_args__ = (Index("ix_scheduled_games_date", "game_date"),)
+
+
+class CurrentRoster(Base):
+    """Which team each player is on right now, replaced on every daily pull.
+
+    Only for games not played yet. It says nothing about the past, so it must never be
+    used to build a historical row.
+    """
+
+    __tablename__ = "current_rosters"
+
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.player_id"), primary_key=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.team_id"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class LineCheck(Base):
+    """Every line the owner checks before tip-off. Append-only.
+
+    The forecast columns are written once and never updated: a track record that can be
+    edited afterwards proves nothing. Grades are not stored here at all, they are
+    computed from the box score by `app/record.py`. A database trigger (see
+    `ml/data/utils/db.py`) refuses UPDATE and DELETE.
+    """
+
+    __tablename__ = "line_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    checked_at_et: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    game_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    game_date: Mapped[date] = mapped_column(Date, nullable=False)
+    tipoff_et: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.player_id"), nullable=False)
+    stat: Mapped[str] = mapped_column(String(32), nullable=False)
+    line: Mapped[float] = mapped_column(Float, nullable=False)
+    p_over: Mapped[float] = mapped_column(Float, nullable=False)
+    median: Mapped[float] = mapped_column(Float, nullable=False)
+    expected_minutes: Mapped[float] = mapped_column(Float, nullable=False)
+    model_version: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("checked_at_et < tipoff_et", name="ck_line_checks_before_tipoff"),
+        CheckConstraint("p_over >= 0 AND p_over <= 1", name="ck_line_checks_probability"),
+        Index("ix_line_checks_game_id", "game_id"),
+    )

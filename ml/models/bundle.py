@@ -103,12 +103,15 @@ def main() -> None:
     parser.add_argument("--groups", nargs="*", default=[], choices=list(GROUPS))
     # The season in progress stays out, so its games remain an honest test.
     parser.add_argument("--train-through", default="2025-26")
-    parser.add_argument("--rebuild", action="store_true", help="rebuild the training matrix")
+    parser.add_argument(
+        "--cached-matrix", action="store_true",
+        help="reuse data/statline_matrix.parquet; only right after building it",
+    )
     parser.add_argument("--activate", action="store_true", help="serve this version")
     args = parser.parse_args()
 
     with session_scope() as session:
-        if args.rebuild or not MATRIX_CACHE.exists():
+        if not args.cached_matrix or not MATRIX_CACHE.exists():
             MATRIX_CACHE.parent.mkdir(exist_ok=True)
             build_statline_matrix(session).to_parquet(MATRIX_CACHE)
         pool = build_pool(session)

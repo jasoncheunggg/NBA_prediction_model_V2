@@ -34,6 +34,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from ml.data.utils.seasons import nba_today
 from ml.features.loaders import (
     INJURY_STATUS_ORDER,
     NO_ENTRY_STATUS,
@@ -77,6 +78,15 @@ def build_candidate_pool(
     if (seasons is None) == (slate_date is None):
         raise ValueError("give exactly one of seasons or slate_date")
 
+    # Source 1: appeared for this team recently, strictly before this game.
+    recent = f"""
+        SELECT DISTINCT gt.*, pgs.player_id
+          FROM game_teams gt
+          JOIN player_game_stats pgs ON pgs.team_id = gt.team_id
+          JOIN games pg ON pg.game_id = pgs.game_id
+         WHERE pg.game_date < gt.game_date
+           AND pg.game_date >= gt.game_date - INTERVAL '{ROSTER_LOOKBACK_DAYS} days'"""
+
     if slate_date is None:
         scoped = """
         SELECT game_id, game_date, season, home_team_id, away_team_id, neutral_site
@@ -91,6 +101,14 @@ def build_candidate_pool(
         params = {"slate_date": slate_date}
         # `game_id` is still NULL for an unplayed game. A team plays at most once a day.
         report_match = "e.game_date = gt.game_date"
+        # Tonight's team is known, so use it: a traded player's last appearance was for
+        # his old team. Never for a played date, where today's rosters are the future.
+        if slate_date >= nba_today() and session.scalar(
+            text("SELECT EXISTS (SELECT 1 FROM current_rosters)")
+        ):
+            recent = """
+        SELECT DISTINCT gt.*, r.player_id
+          FROM game_teams gt JOIN current_rosters r ON r.team_id = gt.team_id"""
 
     sql = f"""
     WITH scoped AS ({scoped}
@@ -102,14 +120,7 @@ def build_candidate_pool(
         UNION ALL
         SELECT game_id, game_date, season, away_team_id, home_team_id, 0.0 FROM scoped
     ),
-    -- Source 1: appeared for this team recently, strictly before this game.
-    recent AS (
-        SELECT DISTINCT gt.*, pgs.player_id
-          FROM game_teams gt
-          JOIN player_game_stats pgs ON pgs.team_id = gt.team_id
-          JOIN games pg ON pg.game_id = pgs.game_id
-         WHERE pg.game_date < gt.game_date
-           AND pg.game_date >= gt.game_date - INTERVAL '{ROSTER_LOOKBACK_DAYS} days'
+    recent AS ({recent}
     ),
     -- Source 2: named on this game's injury report, which is published pre-game.
     reported AS (
@@ -120,12 +131,12 @@ def build_candidate_pool(
          WHERE e.player_id IS NOT NULL AND e.team_submitted
     ),
     pool AS (
-        SELECT * FROM recent
-        UNION
-        SELECT * FROM reported
+        SELECT *, false AS report_only FROM recent
+        UNION ALL
+        (SELECT *, true FROM reported EXCEPT SELECT *, true FROM recent)
     )
     SELECT p.game_id, p.game_date, p.season, p.team_id, p.opponent_id, p.is_home,
-           p.player_id,
+           p.player_id, p.report_only,
            CASE WHEN pgs.player_id IS NULL THEN 0.0 ELSE 1.0 END AS played,
            COALESCE(pgs.minutes, 0.0) AS minutes
       FROM pool p
@@ -158,6 +169,7 @@ def add_injury_features(
     """
     status = load_injury_status(session, seasons=seasons, slate_date=slate_date)
     if status.empty:
+        pool = pool[~pool["report_only"]].drop(columns="report_only")
         return pool.assign(
             status=None, status_rank=NO_ENTRY_STATUS, hours_before_tipoff=float("nan")
         )
@@ -174,6 +186,10 @@ def add_injury_features(
         how="left",
         validate="one_to_one",
     )
+    # The pool query sees every report edition, but `status` only those published before
+    # tip-off. A player known solely from a later edition was not knowable: drop him.
+    merged = merged[~merged["report_only"] | merged["status"].notna()]
+    merged = merged.drop(columns="report_only").reset_index(drop=True)
     merged["status_rank"] = merged["status_rank"].fillna(NO_ENTRY_STATUS)
     return merged
 

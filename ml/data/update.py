@@ -20,7 +20,7 @@ from ml.data.ingest_reference import ingest_players
 from ml.data.ingest_schedule import ingest_schedule
 from ml.data.ingest_starters import ingest_starters
 from ml.data.utils.db import ensure_tables, session_scope
-from ml.data.utils.nba_api_client import check_connectivity
+from ml.data.utils.nba_api_client import NBAApiError, check_connectivity
 from ml.data.utils.seasons import current_season
 
 logger = logging.getLogger("update")
@@ -31,8 +31,13 @@ def main() -> int:
     check_connectivity()
     ensure_tables()
     seasons = [current_season()]
+    schedule_ok = True
     with session_scope() as session:
-        ingest_schedule(session)
+        try:
+            ingest_schedule(session)
+        except NBAApiError as exc:  # keep the cached schedule, still fetch the results
+            logger.error("schedule failed, re-run to retry: %s", exc)
+            schedule_ok = False
         ingest_players(session, seasons, force=False)
         session.commit()
         ingest_games(session, seasons)
@@ -44,13 +49,15 @@ def main() -> int:
                 "SELECT source, key FROM ingestion_log WHERE status = 'failed' "
                 "AND updated_at > now() - interval '1 hour' AND source <> 'injuries' "
                 # No play-in before April: an empty answer is expected, not a failure.
-                "AND NOT (source = 'matchups' AND key LIKE '%:playin')"
+                "AND NOT (source = 'matchups' AND key LIKE '%playin')"
             )
         ).all()
         latest = session.scalar(text("SELECT max(game_date) FROM games WHERE NOT cancelled"))
     logger.info("latest finished game in the DB: %s", latest)
     if failed:
         logger.error("%d unit(s) failed, re-run to retry: %s", len(failed), failed[:10])
+        return 1
+    if not schedule_ok:
         return 1
     logger.info("nba_api batch complete. The VPN can go back on.")
     return 0

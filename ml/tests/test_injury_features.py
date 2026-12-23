@@ -73,3 +73,10 @@ def test_no_entry_placement_holds_on_the_training_pool() -> None:
     What survives both is the *order* -- above Questionable, below Available -- and
     that is all the ordinal encoding relies on."""
     assert INJURY_STATUS_ORDER["Questionable"] < NO_ENTRY_STATUS < INJURY_STATUS_ORDER["Available"]
+
+
+def test_tipoff_keeps_its_minutes() -> None:
+    from ml.features.loaders import parse_tipoff_minutes
+
+    assert parse_tipoff_minutes("07:30 (ET)") == 19 * 60 + 30
+    assert parse_tipoff_minutes(None) != parse_tipoff_minutes(None)  # NaN

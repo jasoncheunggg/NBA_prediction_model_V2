@@ -259,6 +259,15 @@ def ingest_starters(
             continue
 
         updated = apply_starters(session, game_id, starters)
+        if updated < EXPECTED_STARTERS_PER_GAME:
+            # The box score rows are missing. "success" would lose these flags for good.
+            logger.error("%s: only %d rows to update, will retry", game_id, updated)
+            log_ingestion(
+                session, STARTERS_SOURCE, game_id, STATUS_FAILED,
+                rows_ingested=updated, detail="player_game_stats rows missing",
+            )
+            session.commit()
+            continue
         games_done += 1
         rows_updated += updated
         log_ingestion(

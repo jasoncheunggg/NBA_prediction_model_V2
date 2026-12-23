@@ -88,3 +88,29 @@ def test_schedule_keeps_only_countable_decided_games() -> None:
     rows = ingest_schedule.build_schedule_rows(frame, "2026-27")
     assert [r["game_id"] for r in rows] == ["0022600426"]
     assert rows[0]["tipoff_et"] == datetime(2026, 12, 23, 19, 30)  # New York time, not UTC
+
+
+def test_starters_without_box_score_rows_are_retried(monkeypatch) -> None:
+    from ml.data import ingest_starters as module
+
+    logged = []
+
+    class FakeSession:
+        def commit(self): ...
+
+    monkeypatch.setattr(module, "completed_keys", lambda *a: set())
+    monkeypatch.setattr(module, "games_to_pull", lambda *a: ["g"])
+    monkeypatch.setattr(module, "fetch_starters", lambda g: ({i: True for i in range(10)}, ""))
+    monkeypatch.setattr(module, "apply_starters", lambda *a: 0)
+    monkeypatch.setattr(module, "log_ingestion", lambda s, src, key, st, **k: logged.append(st))
+    module.ingest_starters(FakeSession(), ["2026-27"])
+    assert logged == ["failed"]
+
+
+def test_an_empty_box_score_response_does_not_abort_the_batch() -> None:
+    class Broken:
+        def __init__(self, **kwargs):
+            raise AttributeError("'NoneType' object has no attribute 'keys'")
+
+    with pytest.raises(nba_api_client.NBAApiError):
+        nba_api_client.call_endpoint(Broken, delay_seconds=0, max_attempts=1)

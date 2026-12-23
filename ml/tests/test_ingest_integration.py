@@ -29,6 +29,7 @@ from app.models import (
     PlayerGameStats,
     PlayerMatchup,
     ScheduledGame,
+    CurrentRoster,
     Team,
     TeamGameStats,
 )
@@ -324,6 +325,7 @@ def test_ingest_games_refuses_to_run_before_reference_data(
     session.execute(delete(TeamGameStats))
     session.execute(delete(Game))
     session.execute(delete(ScheduledGame))
+    session.execute(delete(CurrentRoster))
     session.execute(delete(Team))
 
     with pytest.raises(RuntimeError, match="ingest_reference"):

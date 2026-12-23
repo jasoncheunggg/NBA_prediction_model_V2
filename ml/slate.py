@@ -51,15 +51,17 @@ def project_slate(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
     names = pd.read_sql(
         text(
             """
-            SELECT p.player_id, p.full_name, p.position, last.team_id AS last_team_id
+            SELECT p.player_id, p.full_name, p.position,
+                   COALESCE(CASE WHEN :live THEN r.team_id END, last.team_id) AS current_team_id
               FROM players p
+              LEFT JOIN current_rosters r USING (player_id)
               LEFT JOIN LATERAL (
                    SELECT s.team_id FROM player_game_stats s JOIN games g USING (game_id)
                     WHERE s.player_id = p.player_id AND g.game_date < :day
                     ORDER BY g.game_date DESC LIMIT 1) last ON true
              WHERE p.player_id = ANY(:ids)
             """
-        ).bindparams(day=day, ids=[int(i) for i in rows["player_id"].unique()]),
+        ).bindparams(day=day, live=day >= nba_today(), ids=[int(i) for i in rows["player_id"].unique()]),
         session.connection(),
     )
     games = pd.read_sql(
@@ -79,9 +81,12 @@ def project_slate(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
     at_home = rows["team_id"] == rows["home_team_id"]
     rows["team"] = np.where(at_home, rows["home"], rows["away"])
     rows["opponent"] = np.where(at_home, rows["away"], rows["home"])
-    # The 30-day lookback keeps a traded player in his old team's pool. Keep him only
-    # where he last played, or where tonight's injury report lists him.
-    rows = rows[(rows["last_team_id"] == rows["team_id"]) | rows["status"].notna()]
+    # A traded player can be in two pools. Keep him on his current team; for someone on no
+    # roster, trust the injury report that lists him.
+    rows = rows[
+        (rows["current_team_id"] == rows["team_id"])
+        | (rows["current_team_id"].isna() & rows["status"].notna())
+    ]
     return rows.sort_values(
         ["tipoff_et", "game_id", "team", "expected_minutes"], ascending=[True, True, True, False]
     ).reset_index(drop=True)

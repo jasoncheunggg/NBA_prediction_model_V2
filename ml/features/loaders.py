@@ -304,6 +304,13 @@ def parse_tipoff_hour(game_time_et: str | None) -> int | None:
     return hour if hour == _NOON_HOUR else hour + 12
 
 
+def parse_tipoff_minutes(game_time_et: str | None) -> float:
+    """`"07:30 (ET)"` -> 1170, minutes after midnight. NaN if unparseable."""
+    hour = parse_tipoff_hour(game_time_et)
+    minute = str(game_time_et).split(":")[1][:2] if hour is not None and ":" in str(game_time_et) else ""
+    return hour * 60.0 + int(minute) if minute.isdigit() else float("nan")
+
+
 def load_injury_status(
     session: Session,
     *,
@@ -329,6 +336,7 @@ def load_injury_status(
     """
     from app.models import InjuryReportEntry, ScheduledGame
 
+    schedule = aliased(ScheduledGame)
     # An upcoming game has no `games` row, so match it by date and team instead.
     if slate_date is None:
         source, matched = Game, Game.game_id == InjuryReportEntry.game_id
@@ -350,8 +358,10 @@ def load_injury_status(
             InjuryReportEntry.game_time_et,
             source.game_date,
             source.season,
+            schedule.tipoff_et,
         )
         .join(source, matched)
+        .outerjoin(schedule, schedule.game_id == source.game_id)
         .where(
             InjuryReportEntry.player_id.is_not(None),
             InjuryReportEntry.team_submitted.is_(True),
@@ -374,8 +384,12 @@ def load_injury_status(
             ]
         )
 
-    tipoff_hour = frame["game_time_et"].map(parse_tipoff_hour)
-    tipoff = pd.to_datetime(frame["game_date"]) + pd.to_timedelta(tipoff_hour, unit="h")
+    # The schedule's tip-off wins where we have it (2026-27 on). The report's clock has no
+    # AM/PM, and a 10:30 AM London game read as 10:30 PM would let in post-tip reports.
+    minutes = frame["game_time_et"].map(parse_tipoff_minutes)
+    tipoff = pd.to_datetime(frame["tipoff_et"]).fillna(
+        pd.to_datetime(frame["game_date"]) + pd.to_timedelta(minutes, unit="min")
+    )
     published = pd.to_datetime(frame["report_timestamp"])
 
     # Strictly before tip-off. Rows with an unparseable tip-off are dropped rather

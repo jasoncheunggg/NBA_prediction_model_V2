@@ -43,7 +43,11 @@ BACKOFF_CAP_SECONDS = 120.0
 
 # stats.nba.com returns an HTML error page instead of JSON when it is unhappy, which
 # surfaces as a JSONDecodeError (a ValueError). Both are transient and worth retrying.
-RETRYABLE_ERRORS: tuple[type[Exception], ...] = (requests.RequestException, ValueError)
+# A box score the league has not filled in yet is a JSON null, which nba_api trips over
+# with the last three. Uncaught, one bad game would abort the whole batch.
+RETRYABLE_ERRORS: tuple[type[Exception], ...] = (
+    requests.RequestException, ValueError, AttributeError, KeyError, TypeError,
+)
 
 
 class NBAApiError(RuntimeError):

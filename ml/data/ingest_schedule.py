@@ -65,13 +65,9 @@ def ingest_schedule(session: Session, season: str | None = None) -> int:
     if not rows:
         logger.error("schedule for %s came back empty; keeping the cached one", season)
         return 0
-    # Replace, not just upsert: a postponed game must disappear from its old date.
-    session.execute(
-        delete(ScheduledGame).where(
-            ScheduledGame.season == season,
-            ScheduledGame.game_id.not_in([r["game_id"] for r in rows]),
-        )
-    )
+    # Replace, not upsert: a postponed game must leave its old date, and upsert() never
+    # overwrites with NULL, so a tip-off that became TBD would keep its old time.
+    session.execute(delete(ScheduledGame).where(ScheduledGame.season == season))
     written = upsert(session, ScheduledGame, rows)
     session.commit()
     logger.info("schedule %s: %d games", season, written)

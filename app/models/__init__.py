@@ -14,12 +14,14 @@ from app.models.raw import (
     Team,
     TeamGameStats,
 )
-from app.models.slate import ScheduledGame
+from app.models.slate import CurrentRoster, LineCheck, ScheduledGame
 
 __all__ = [
+    "CurrentRoster",
     "Game",
     "IngestionLog",
     "InjuryReportEntry",
+    "LineCheck",
     "Player",
     "PlayerGameStats",
     "PlayerMatchup",

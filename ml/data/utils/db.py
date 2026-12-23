@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import Engine, create_engine, func, select
+from sqlalchemy import Engine, create_engine, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -65,6 +65,14 @@ def get_engine() -> Engine:
     return _engine
 
 
+_APPEND_ONLY_SQL = """
+CREATE OR REPLACE FUNCTION refuse_change() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION '% is append-only', TG_TABLE_NAME; END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE TRIGGER line_checks_append_only BEFORE UPDATE OR DELETE ON line_checks
+    FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
+"""
+
+
 def ensure_tables() -> None:
     """Create any raw tables that don't exist yet.
 
@@ -74,6 +82,9 @@ def ensure_tables() -> None:
     now would be complexity ahead of need.
     """
     Base.metadata.create_all(get_engine())
+    # The track record is append-only in the database itself, not just by convention.
+    with get_engine().begin() as connection:
+        connection.execute(text(_APPEND_ONLY_SQL))
 
 
 @contextmanager

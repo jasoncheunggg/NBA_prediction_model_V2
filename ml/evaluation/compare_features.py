@@ -1,7 +1,8 @@
 """Does each opponent feature group beat the baseline on the same held-out games?
 
     python -m ml.evaluation.compare_features            # all stats, ~5 min
-    python -m ml.evaluation.compare_features --report   # re-print from saved scores
+    python -m ml.evaluation.compare_features --report   # selection seasons only
+    python -m ml.evaluation.compare_features --report --confirm   # only AFTER choosing
 
 Trains through 2023-24. Groups are CHOSEN on 2024-25 + 2025-26; 2026-27 to date is
 only a confirmation and must not be used for choosing.
@@ -88,11 +89,11 @@ def run(targets: list[str], threads: int) -> None:
             print(f"{target} {name} done", flush=True)
 
 
-def report() -> pd.DataFrame:
+def report(*, confirm: bool = False) -> pd.DataFrame:
     matrix = pd.read_parquet(MATRIX)
     test = matrix[matrix["season"] > TRAIN_THROUGH].reset_index(drop=True)
     lines = []
-    for period, seasons in (("selection", SELECTION), ("confirmation", CONFIRMATION)):
+    for period, seasons in [("confirmation", CONFIRMATION) if confirm else ("selection", SELECTION)]:
         mask = test["season"].isin(seasons).to_numpy()
         rows = test[mask]
         for target in STATLINE_TARGETS:
@@ -115,10 +116,12 @@ def main() -> None:
     parser.add_argument("--targets", nargs="*", default=list(STATLINE_TARGETS))
     parser.add_argument("--threads", type=int, default=-1)
     parser.add_argument("--report", action="store_true")
+    parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args()
-    if not args.report:
+    if args.report:
+        print(report(confirm=args.confirm).round(4).to_string(index=False))
+    else:
         run(args.targets, args.threads)
-    print(report().round(4).to_string(index=False)) if args.report else None
 
 
 if __name__ == "__main__":
