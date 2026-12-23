@@ -16,7 +16,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
 from ml.data import ingest_injuries, update
-from ml.data.utils.db import ensure_tables, session_scope
+from ml.data.utils.db import (
+    STATUS_SUCCESS,
+    ensure_tables,
+    log_ingestion,
+    session_scope,
+    update_lock,
+)
 from ml.data.utils.seasons import nba_today
 
 #: Look back this far past the last report we have, to retry any that failed.
@@ -38,6 +44,8 @@ def run_games() -> str | None:
         code = update.main()
     except SystemExit as exc:  # unreachable, at the start or part-way through
         return str(exc)
+    with session_scope() as session:  # so ml.auto does not repeat a failing run at once
+        log_ingestion(session, "auto", "full_attempt", STATUS_SUCCESS)
     return "some downloads failed; the log above names them" if code else None
 
 
@@ -52,8 +60,13 @@ def main(argv: list[str] | None = None) -> int:
         print("The database is not running. Start Docker Desktop, then: docker compose up -d")
         return 1
 
+    with update_lock():
+        return update_all(injuries_only=args.injuries)
+
+
+def update_all(*, injuries_only: bool) -> int:
     # Games first: the injury step takes its dates from the schedule.
-    problem = None if args.injuries else run_games()
+    problem = None if injuries_only else run_games()
 
     with session_scope() as session:
         last = session.scalar(
@@ -61,6 +74,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     start = injury_start(date.fromisoformat(last[:10]) if last else None, nba_today())
     ingest_injuries.main(["--start-date", str(start)])
+    if not injuries_only and not problem:
+        with session_scope() as session:  # tells ml.auto when the last full update was
+            log_ingestion(session, "auto", "full", STATUS_SUCCESS)
 
     with session_scope() as session:
         games, report, tonight = session.execute(

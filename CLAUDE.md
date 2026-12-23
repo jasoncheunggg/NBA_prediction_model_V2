@@ -42,9 +42,13 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 - `app/`: SQLAlchemy models (`models/raw.py` = NBA data, `models/slate.py` = ours) and the
   FastAPI page (server-rendered Jinja2, no React).
 - `ml/data/`: ingestion. `update.py` is the one nba_api batch; `ingest_injuries.py`
-  is separate. `ml/daily.py` runs both and is the command the owner uses.
+  is separate. `ml/daily.py` runs both and is the manual fallback.
 - `ml/features/`: point-in-time features. `ml/models/`: training and the saved bundle.
-- `ml/slate.py`: projections for a date. The app calls this; it never calls nba_api.
+- `ml/slate.py`: projections for a date. Page requests read only the DB and never
+  call nba_api.
+- `app/updater.py`: while the page runs, starts `ml.auto` as a separate process every 15
+  minutes to fetch only what is missing. So starting the page DOES lead to nba_api calls.
+  New games feed the features; model weights change only when a new version is trained.
 - `line_checks` is append-only, enforced by a database trigger. Grades are computed, never stored.
 - `ml/evaluation/`: backtests. `salvage/` (gitignored): the abandoned project, reference only.
 - Flow: candidate pool → availability model → expected minutes → player features → quantiles
@@ -84,7 +88,7 @@ Python 3.12 in `.venv` (pinned; not the `class` env). Postgres 16 in Docker on p
 
 ```bash
 docker compose up -d                      # database
-.venv/bin/python -m ml.daily              # everything, once a day: VPN OFF (calls nba_api)
+.venv/bin/python -m ml.daily              # by hand, if needed: VPN OFF (calls nba_api)
 .venv/bin/python -m ml.daily --injuries   # injury reports only: VPN on or off
 .venv/bin/python -m ml.data.validate      # data checks
 .venv/bin/python -m app.main              # the page, http://127.0.0.1:8000

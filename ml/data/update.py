@@ -10,6 +10,7 @@ picks up the league's stat corrections). Only starters cost one call per new gam
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
 from sqlalchemy import text
 
@@ -21,7 +22,7 @@ from ml.data.ingest_schedule import ingest_schedule
 from ml.data.ingest_starters import ingest_starters
 from ml.data.utils.db import ensure_tables, session_scope
 from ml.data.utils.nba_api_client import NBAApiError, check_connectivity
-from ml.data.utils.seasons import current_season
+from ml.data.utils.seasons import current_season, nba_today
 
 logger = logging.getLogger("update")
 
@@ -49,8 +50,12 @@ def main() -> int:
                 "SELECT source, key FROM ingestion_log WHERE status = 'failed' "
                 "AND updated_at > now() - interval '1 hour' AND source <> 'injuries' "
                 # No play-in before April: an empty answer is expected, not a failure.
-                "AND NOT (source = 'matchups' AND key LIKE '%playin')"
-            )
+                "AND NOT (source = 'matchups' AND key LIKE '%playin') "
+                # Starters appear a little after the final whistle; the next run gets them.
+                "AND NOT (source = 'starters' AND key IN "
+                "         (SELECT game_id FROM games WHERE game_date >= :yesterday))"
+            ),
+            {"yesterday": nba_today() - timedelta(days=1)},
         ).all()
         latest = session.scalar(text("SELECT max(game_date) FROM games WHERE NOT cancelled"))
     logger.info("latest finished game in the DB: %s", latest)

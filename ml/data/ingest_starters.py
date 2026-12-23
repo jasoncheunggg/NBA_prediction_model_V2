@@ -41,6 +41,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import pandas as pd
+import requests
 from nba_api.stats.endpoints.boxscoretraditionalv2 import BoxScoreTraditionalV2
 from nba_api.stats.endpoints.boxscoretraditionalv3 import BoxScoreTraditionalV3
 from sqlalchemy import text
@@ -230,7 +231,10 @@ def ingest_starters(
                 session, STARTERS_SOURCE, game_id, STATUS_FAILED, detail=str(exc)[:500]
             )
             session.commit()
-            failures_in_a_row += 1
+            # Only network failures hint at the VPN. A box score the league has not
+            # published yet is a normal answer, and several games can be in that state.
+            network = isinstance(exc.__cause__, requests.RequestException)
+            failures_in_a_row = failures_in_a_row + 1 if network else 0
             if failures_in_a_row >= MAX_FAILURES_IN_A_ROW:
                 raise SystemExit(f"{UNREACHABLE_MESSAGE} Finished games are saved; re-run to resume.")
             continue

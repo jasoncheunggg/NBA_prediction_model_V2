@@ -33,6 +33,8 @@ label input, label select { font-size:15px; color:var(--ink); }
 <footer>
 Model {{ bundle.version }}, trained on games through {{ bundle.train_through }}.
 Box scores through {{ fresh.latest_game }}. Latest injury report {{ fresh.latest_report.strftime('%-d %b %H:%M') if fresh.latest_report else 'none' }} ET.
+{% if not update %}{% elif update.running %}Updating now.{% elif update.checked %}Checked for new games and injuries at {{ update.checked.strftime('%H:%M') }} ET.{% endif %}
+{% if update and update.problem %}<span class="warn">{{ update.problem }}</span>{% endif %}
 Now {{ now.strftime('%-d %b %H:%M') }} in New York.
 Projections assume the player plays. They are estimates, not a claim to beat the books.
 </footer>

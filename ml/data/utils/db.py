@@ -103,6 +103,28 @@ def session_scope() -> Iterator[Session]:
         session.close()
 
 
+@contextmanager
+def update_lock(*, wait: bool = True) -> Iterator[bool]:
+    """One update at a time: the app's automatic one and a manual `ml.daily` may overlap.
+
+    Yields whether the lock was obtained (always True when waiting for it).
+    A Postgres advisory lock, so it is released even if the process is killed.
+    """
+    with get_engine().connect() as connection:
+        got = connection.scalar(text("SELECT pg_try_advisory_lock(20261223)"))
+        if not got and wait:
+            logger.info("another update is running; waiting for it")
+            connection.execute(text("SELECT pg_advisory_lock(20261223)"))
+            got = True
+        connection.commit()
+        try:
+            yield got
+        finally:
+            if got:
+                connection.execute(text("SELECT pg_advisory_unlock(20261223)"))
+                connection.commit()
+
+
 def _dedupe_by_primary_key(
     rows: Sequence[Mapping[str, Any]], pk_columns: Sequence[str]
 ) -> list[dict[str, Any]]:

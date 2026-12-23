@@ -2,7 +2,8 @@
 
     .venv/bin/python -m app.main        # then open http://127.0.0.1:8000
 
-Reads only the local database and the saved model, so it works with the VPN on.
+Pages read only the local database and the saved model. New data arrives through
+`app/updater.py`, in a separate process, so pages keep working with the VPN on.
 """
 
 from __future__ import annotations
@@ -21,8 +22,8 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app import matchup, record
-from app.core.db import get_db
+from app import matchup, record, updater
+from app.core.db import SessionLocal, get_db
 from ml.data.utils.db import ensure_tables
 from ml.data.utils.seasons import nba_now, nba_today
 from ml.models.bundle import Bundle, load
@@ -33,7 +34,9 @@ from ml.slate import MIN_EXPECTED_MINUTES, project_slate
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     ensure_tables()
+    updater.start(after=warm_tonight)
     yield
+    updater.stop()
 
 
 app = FastAPI(title="NBA Props", lifespan=lifespan)
@@ -68,6 +71,19 @@ def get_slate(session: Session, day: date) -> pd.DataFrame:
         return _slates[key]
 
 
+def next_game_day(session: Session) -> date:
+    """Tonight, or the next date with games when there are none (Christmas Eve, say)."""
+    return session.scalar(
+        text("SELECT min(game_date) FROM scheduled_games WHERE game_date >= :today"),
+        {"today": nba_today()},
+    ) or nba_today()
+
+
+def warm_tonight() -> None:
+    with SessionLocal() as session:
+        get_slate(session, next_game_day(session))
+
+
 def freshness(session: Session) -> dict:
     return dict(
         session.execute(
@@ -82,18 +98,14 @@ def freshness(session: Session) -> dict:
 def page(request: Request, name: str, session: Session, **context):
     return templates.TemplateResponse(
         request, name,
-        {"bundle": bundle(), "fresh": freshness(session), "now": nba_now(), **context},
+        {"bundle": bundle(), "fresh": freshness(session), "now": nba_now(), "update": updater.status,
+         **context},
     )
 
 
 @app.get("/")
 def tonight(request: Request, day: date | None = None, session: Session = Depends(get_db)):
-    if day is None:
-        # Tonight, or the next date with games when there are none (Christmas Eve, say).
-        day = session.scalar(
-            text("SELECT min(game_date) FROM scheduled_games WHERE game_date >= :today"),
-            {"today": nba_today()},
-        ) or nba_today()
+    day = day or next_game_day(session)
     slate = get_slate(session, day)
     games = []
     if not slate.empty:

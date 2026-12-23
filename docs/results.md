@@ -61,6 +61,20 @@ Checked afterwards on 2026-27 to 22 December (9,119 appearances): points pinball
 - Head-to-head history and tracked matchups did not earn a place in the model. Treat them on
   the page as context, not as a signal.
 
+## Is it worth retraining as the season goes on? 2026-12-23
+
+Tested on 2,834 appearances from 1 to 22 December 2026, against the served setup (trained
+through 2025-26).
+
+| Trained through | Points pinball | Assists pinball |
+|---|---|---|
+| 2024-25 (a season older) | +0.06% (−0.18, +0.31) | +0.05% (−0.15, +0.27) |
+| November 2026 (two months newer) | −0.13% (−0.34, +0.05) | −0.13% (−0.30, +0.06) |
+
+No difference is clear of zero, so new games feed the features automatically but the model is
+not refitted automatically. Newer data may help slightly: repeat this around the All-Star
+break, with rebounds and threes included.
+
 ## Reproduce
 
 The served models are trained through 2025-26, so 2026-27 stays a fair test.

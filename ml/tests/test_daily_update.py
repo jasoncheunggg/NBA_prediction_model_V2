@@ -114,3 +114,30 @@ def test_an_empty_box_score_response_does_not_abort_the_batch() -> None:
 
     with pytest.raises(nba_api_client.NBAApiError):
         nba_api_client.call_endpoint(Broken, delay_seconds=0, max_attempts=1)
+
+
+@pytest.mark.parametrize("network", [True, False])
+def test_unpublished_box_scores_are_not_mistaken_for_the_vpn(monkeypatch, network) -> None:
+    import requests
+
+    from ml.data import ingest_starters as module
+
+    class FakeSession:
+        def commit(self): ...
+
+    def fail(game_id):
+        cause = requests.ReadTimeout() if network else AttributeError("null box score")
+        raise nba_api_client.NBAApiError("failed") from cause
+
+    asked = []
+    monkeypatch.setattr(module, "completed_keys", lambda *a: set())
+    monkeypatch.setattr(module, "games_to_pull", lambda *a: list("abcde"))
+    monkeypatch.setattr(module, "fetch_starters", lambda g: asked.append(g) or fail(g))
+    monkeypatch.setattr(module, "log_ingestion", lambda *a, **k: None)
+    if network:
+        with pytest.raises(SystemExit, match="is the VPN on"):
+            module.ingest_starters(FakeSession(), ["2026-27"])
+        assert len(asked) == module.MAX_FAILURES_IN_A_ROW
+    else:
+        module.ingest_starters(FakeSession(), ["2026-27"])
+        assert len(asked) == 5
