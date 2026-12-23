@@ -27,6 +27,16 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 - Say "edge"/"value", never "arbitrage". Don't claim to beat the books.
 - Keep it small: no new frameworks or layers without a concrete reason.
 
+## Working method (non-negotiable)
+
+*Owner's section: never weaken or remove it without consulting the owner.*
+
+- For each task, use agent swarms if it enhances the speed, performance or results to a
+  worthwhile degree when appropriate.
+- For each decision, use multiple agents as an audit council to make decisions.
+- If appropriate, consult the owner to install a plugin or skills to enhance the quality of
+  outputs.
+
 ## Architecture
 
 - `app/`: SQLAlchemy models (`models/raw.py` = NBA data, `models/slate.py` = ours) and the
