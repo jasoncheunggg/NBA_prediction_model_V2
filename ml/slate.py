@@ -40,6 +40,39 @@ def slate_features(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
     return add_statline_features(session, pool, pool, opponent=any(bundle.groups.values()))
 
 
+def last_known_status(session: Session, day: date) -> pd.DataFrame:
+    """For teams that have not filed a report for `day`: who was listed for their last game.
+
+    Teams often file only hours before the game. Until then the report says nothing about
+    them, which is not the same as everyone being healthy. One row per listed player, or one
+    with no player when nobody was listed. Shown on the page only; the model does not see it.
+    """
+    return pd.read_sql(
+        text(
+            """
+            WITH waiting AS (
+                SELECT t.team_id FROM scheduled_games s
+                  JOIN teams t ON t.team_id IN (s.home_team_id, s.away_team_id)
+                 WHERE s.game_date = :day AND NOT EXISTS (
+                       SELECT 1 FROM injury_report_entries e
+                        WHERE e.team_id = t.team_id AND e.game_date = :day AND e.team_submitted)
+            )
+            SELECT w.team_id, e.player_id, e.status AS last_status, e.game_date AS last_status_date
+              FROM waiting w
+              LEFT JOIN LATERAL (
+                   SELECT game_date, max(report_timestamp) AS edition FROM injury_report_entries
+                    WHERE team_id = w.team_id AND team_submitted
+                      AND game_date < :day AND game_date >= CAST(:day AS date) - 7
+                    GROUP BY game_date ORDER BY game_date DESC LIMIT 1) last ON true
+              LEFT JOIN injury_report_entries e
+                ON e.team_id = w.team_id AND e.game_date = last.game_date
+               AND e.report_timestamp = last.edition AND e.player_id IS NOT NULL
+            """
+        ).bindparams(day=day),
+        session.connection(),
+    )
+
+
 def project_slate(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
     """Every candidate with names, minutes and a `{stat}_q` array of quantiles."""
     rows = slate_features(session, bundle, day)
@@ -86,9 +119,20 @@ def project_slate(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
         (rows["current_team_id"] == rows["team_id"])
         | (rows["current_team_id"].isna() & rows["status"].notna())
     ]
+    known = last_known_status(session, day)
+    rows["no_report"] = rows["team_id"].isin(known["team_id"])
+    listed = known.dropna(subset=["player_id"]).astype({"player_id": "int64"})
+    rows = rows.merge(listed, on=["team_id", "player_id"], how="left")
+    rows["last_status"] = rows["last_status"].astype(object).where(rows["last_status"].notna(), None)
     return rows.sort_values(
         ["tipoff_et", "game_id", "team", "expected_minutes"], ascending=[True, True, True, False]
     ).reset_index(drop=True)
+
+
+def note(r) -> str:
+    if isinstance(r.status, str):
+        return r.status
+    return f"{r.last_status} last game, no report yet" if r.last_status else ""
 
 
 def main() -> None:
@@ -128,7 +172,7 @@ def main() -> None:
                     ("AST", r.assists_q), ("3PM", r.three_pointers_made_q),
                 )
             )
-            print(f"  {r.team} {r.full_name:<26}{r.expected_minutes:5.1f} min  {cells}  {r.status if isinstance(r.status, str) else ''}")
+            print(f"  {r.team} {r.full_name:<26}{r.expected_minutes:5.1f} min  {cells}  {note(r)}")
     if args.line and args.player:
         stat, line = args.line[0], float(args.line[1])
         stat = {"threes": "three_pointers_made"}.get(stat, stat)

@@ -63,6 +63,8 @@ def price(session: Session, legs: list[dict]) -> list[dict]:
         r = rows.iloc[0]
         over = float(prob_exceeds(r[f"{leg['stat']}_q"], leg["line"])[0])
         status = r["status"] if isinstance(r["status"], str) else ""
+        if not status and r.get("last_status"):
+            status = f"{r['last_status']} last game, no report yet"
         tipoff = None if pd.isna(r["tipoff_et"]) else pd.Timestamp(r["tipoff_et"]).to_pydatetime()
         started = tipoff is not None and tipoff <= nba_now()
         out.append(

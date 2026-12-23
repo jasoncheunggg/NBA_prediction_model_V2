@@ -30,7 +30,8 @@ def slate(session, monkeypatch):
     grid = np.array([5.0, 8.0, 14.0, 20.0, 26.0, 32.0, 36.0])
     row = {
         **game, "tipoff_et": pd.Timestamp(nba_now() + timedelta(hours=2)).floor("s"),
-        "position": "G", "status": None, "team": "AAA", "opponent": "BBB", "home": "AAA",
+        "position": "G", "status": None, "no_report": False, "last_status": None,
+        "last_status_date": None, "team": "AAA", "opponent": "BBB", "home": "AAA",
         "away": "BBB", "p_play": 0.9, "minutes_if_playing": 30.0, "expected_minutes": 27.0,
         **{f"{s}_q": grid for s in main.record.STATS},
     }
@@ -64,6 +65,16 @@ def test_check_saves_once_and_shows_the_odds(session, slate) -> None:
     client.get(str(page.url))  # a refresh must not save again
     assert _saved(session) == 1
     assert slate.iloc[0]["full_name"] in client.get("/record").text
+
+
+def test_a_team_without_a_report_is_not_called_healthy(session, slate) -> None:
+    client, r = TestClient(main.app), slate.iloc[0]
+    url = f"/player/{r['game_date']}/{r['game_id']}/{r['player_id']}"
+    assert "Not on the injury report" in client.get(url).text
+    slate["no_report"], slate["last_status"] = True, "Out"
+    slate["last_status_date"] = r["game_date"]
+    for text_ in (client.get(url).text, client.get(f"/?day={r['game_date']}").text):
+        assert "has not filed an injury report" in text_ and "Not on the injury report" not in text_
 
 
 def test_after_tipoff_nothing_is_saved(session, slate) -> None:

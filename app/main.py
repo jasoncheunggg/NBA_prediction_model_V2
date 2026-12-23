@@ -111,7 +111,8 @@ def tonight(request: Request, day: date | None = None, session: Session = Depend
     slate = get_slate(session, day)
     games = []
     if not slate.empty:
-        shown = slate[(slate["expected_minutes"] >= MIN_EXPECTED_MINUTES) | slate["status"].notna()]
+        shown = slate[(slate["expected_minutes"] >= MIN_EXPECTED_MINUTES) | slate["status"].notna()
+                      | slate["last_status"].notna()]
         for _, rows in slate.groupby("game_id", sort=False):
             first = rows.iloc[0]
             mine = shown[shown["game_id"] == first["game_id"]]
@@ -160,7 +161,7 @@ def player(
         meetings=meetings.head(5).to_dict("records"),
         tracked=[(s, g.to_dict("records")) for s, g in tracked.groupby("season", sort=False)],
         defence=table.loc[opponent_id].to_dict() if opponent_id in table.index else None,
-        inferred=matchup.inferred_defender(slate, p),
+        inferred=matchup.inferred_defender(slate[slate["last_status"] != "Out"], p),
     )
 
 

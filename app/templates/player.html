@@ -5,7 +5,7 @@
 {% block body %}
 <h1>{{ p.full_name }}</h1>
 <p class="dim">{{ p.team }} {{ 'against' if p.team == p.home else 'at' }} {{ p.opponent }}, {{ day.strftime('%-d %B') }}{% if not isna(p.tipoff_et) %}, {{ p.tipoff_et.strftime('%-I:%M %p') }} ET{% endif %}{% if p.position %}. Position {{ p.position }}{% endif %}.
-{% if p.status and not isna(p.status) %}<span class="warn">Injury report: {{ p.status }}.</span>{% else %}Not on the injury report.{% endif %}</p>
+{% if p.status and not isna(p.status) %}<span class="warn">Injury report: {{ p.status }}.</span>{% elif p.no_report %}<span class="warn">{{ p.team }} has not filed an injury report for this game yet.{% if p.last_status %} He was listed {{ p.last_status }} on {{ p.last_status_date.strftime('%-d %B') }}. The expected minutes below do not take that into account.{% endif %}</span>{% else %}Not on the injury report.{% endif %}</p>
 
 <section class="card">
 <form method="post" action="/check">
