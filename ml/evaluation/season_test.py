@@ -173,7 +173,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.if_stale and (previous := read_results()):
         with session_scope() as session:
-            if previous.get("games_in_db") == games_in_db(session):
+            if (previous.get("games_in_db"), previous.get("prices")) == (
+                    games_in_db(session), prices_in_db(session)):
                 return None
     check_frozen()
     bundle = load(FROZEN_VERSION)
@@ -183,15 +184,13 @@ def main() -> None:
     scored = score_rows(rows, history, bundle)
     with session_scope() as session:
         odds = pd.read_sql("SELECT * FROM prop_odds", session.connection())
-        priced = odds
+        priced = None
         if len(odds):
-            looked = odds.groupby("game_id")["fetched_at_et"].max().to_dict()
-            fair_rows, _ = load_rows(session, bundle, cutoffs=looked)
-            fair_rows = fair_rows[fair_rows["game_id"].isin(looked)]
+            cutoffs = (odds.groupby("game_id")["tipoff_et"].min() - NEWS_MARGIN).to_dict()
+            fair_rows, _ = load_rows(session, bundle, cutoffs=cutoffs)
+            fair_rows = fair_rows[fair_rows["game_id"].isin(cutoffs)]
             if len(fair_rows):
                 priced = market_rows(score_rows(fair_rows, history, bundle), odds)
-            else:
-                priced = odds.iloc[:0]  # none of those games is finished yet
     new = scored["game_date"].dt.date >= NEW_GAMES_FROM
     old = scored[~new].reset_index(drop=True)
     if args.check:
@@ -201,7 +200,8 @@ def main() -> None:
               "games_in_db": count, "last_night": night(new) if len(new) else None,
               "season": evaluate(old), "groups": breakdown(old),
               "new": evaluate(new) if len(new) else None,
-              "market": evaluate_market(priced, history) if len(priced) else None}
+              "prices": len(odds), "market": market_group(priced, history, new=True),
+              "market_season": market_group(priced, history, new=False)}
     RESULTS.parent.mkdir(exist_ok=True)
     partial = RESULTS.with_suffix(".tmp")  # the page may read at any moment
     partial.write_text(json.dumps(result, indent=1))
@@ -210,6 +210,8 @@ def main() -> None:
     print(pd.DataFrame(result["groups"]).round(4).to_string(index=False))
     if result["new"]:
         print_result("New games", result["new"])
+    for title, group in (("Season so far", "market_season"), ("New games", "market")):
+        print(f"\nBookmakers, {title.lower()}:", result[group])
 
 
 def read_results() -> dict | None:
@@ -219,21 +221,27 @@ def read_results() -> dict | None:
         return None
 
 
-MIN_LINES, MIN_ODDS_NIGHTS = 500, 10
+MIN_LINES, MIN_ODDS_NIGHTS, MIN_BOOKS = 500, 10, 2
+#: Closing prices have no exact time, so the model gets no news from the last half hour.
+NEWS_MARGIN = pd.Timedelta(minutes=30)
 
 
 def market_rows(scored: pd.DataFrame, odds: pd.DataFrame) -> pd.DataFrame:
     """One row per player and stat with prices: the books' chance and the model's.
 
-    Uses only each game's last look before tip-off, so that every price is from the same
-    moment, and the .5 line most books offer. `scored` must know nothing later than that.
+    Uses the .5 line most books closed at. `scored` must know nothing later than NEWS_MARGIN
+    before the start.
     """
-    odds = odds[odds["fetched_at_et"] == odds.groupby("game_id")["fetched_at_et"].transform("max")]
-    odds = odds[odds["line"] % 1 == 0.5]
+    total = 1 / odds["over"] + 1 / odds["under"]
+    # Outside this the two sides cannot be from the same moment.
+    odds = odds[(odds["line"] % 1 == 0.5) & total.between(1, 1.25)].copy()
     # The two prices add up to more than 100%. Scaling them back removes the margin.
     odds["fair"] = (1 / odds["over"]) / (1 / odds["over"] + 1 / odds["under"])
+    # Average prices, not the best: after the game, a price that had been withdrawn cannot be
+    # told apart, and a single stale one would look like value.
     lines = odds.groupby(["game_id", "player_id", "stat", "line"], as_index=False).agg(
-        books=("fair", "size"), market=("fair", "mean"), over=("over", "max"), under=("under", "max"))
+        books=("fair", "size"), market=("fair", "mean"), over=("over", "mean"), under=("under", "mean"))
+    lines = lines[lines["books"] >= MIN_BOOKS]
     lines = lines.sort_values(["books", "line"]).groupby(
         ["game_id", "player_id", "stat"], as_index=False).last()
     rows = lines.merge(scored, on=["game_id", "player_id"])
@@ -243,7 +251,7 @@ def market_rows(scored: pd.DataFrame, odds: pd.DataFrame) -> pd.DataFrame:
 
 
 def evaluate_market(rows: pd.DataFrame, outcomes: pd.DataFrame) -> dict:
-    """Model against the books on the same lines, then one-unit bets at the best price."""
+    """Model against the books on the same lines, then one-unit bets at the average price."""
     from ml.models.parlay import STRESS
 
     actual = outcomes.set_index(["game_id", "player_id"])
@@ -267,6 +275,19 @@ def evaluate_market(rows: pd.DataFrame, outcomes: pd.DataFrame) -> dict:
         band = paired_interval(profit, rows["game_id"].to_numpy()[bet])
         result |= {"return": float(profit.mean()), "return_low": float(band[0]), "return_high": float(band[1])}
     return result
+
+
+def market_group(priced: pd.DataFrame | None, history: pd.DataFrame, new: bool) -> dict | None:
+    if priced is None:
+        return None
+    rows = priced[(priced["game_date"].dt.date >= NEW_GAMES_FROM) == new].reset_index(drop=True)
+    return evaluate_market(rows, history) if len(rows) else None
+
+
+def prices_in_db(session) -> int:
+    from sqlalchemy import text
+
+    return session.scalar(text("SELECT count(*) FROM prop_odds"))
 
 
 def games_in_db(session) -> int:

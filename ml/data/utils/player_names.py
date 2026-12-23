@@ -102,6 +102,8 @@ NAME_ALIASES: Mapping[str, int] = {
     # Verified 2026-12-23 by team and date overlap (Boston, Portland).
     "christopher cenac jr": 1643416,  # Chris Cenac Jr.
     "hansen yang": 1642905,  # Yang Hansen, family name first in this schema
+    # The odds feed's name. Its own record says Herbert, New Orleans.
+    "herb jones": 1630529,  # Herbert Jones
 }
 
 #: Every alias above was confirmed against the table by **team and date overlap**,

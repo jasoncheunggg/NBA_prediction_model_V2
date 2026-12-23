@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -44,8 +46,8 @@ def test_a_right_model_passes_and_a_biased_one_fails() -> None:
 
 def _odds(**changes) -> pd.DataFrame:
     base = {"game_id": "1", "player_id": 3, "stat": "points", "bookmaker": "a", "line": 20.5,
-            "fetched_at_et": pd.Timestamp("2026-12-23 17:00"), "over": 1 + 10 / 11, "under": 1 + 10 / 11}
-    return pd.DataFrame([{**base, **c} for c in changes.pop("rows", [{}])])
+            "tipoff_et": pd.Timestamp("2026-12-23 19:00"), "over": 1 + 10 / 11, "under": 1 + 10 / 11}
+    return pd.DataFrame([{**base, **c} for c in changes.pop("rows", [{}, {"bookmaker": "b"}])])
 
 
 def _model_rows() -> pd.DataFrame:
@@ -54,18 +56,21 @@ def _model_rows() -> pd.DataFrame:
                          "points_q": [q]})
 
 
-def test_margin_is_removed_and_only_the_last_look_counts() -> None:
-    late = pd.Timestamp("2026-12-23 18:30")
+def test_margin_is_removed_and_odd_prices_are_left_out() -> None:
     odds = _odds(rows=[
-        {"over": 5.0, "under": 1.1},
-        {"bookmaker": "gone", "over": 9.0},  # not offered at the last look: not a real price
-        {"fetched_at_et": late},
-        {"bookmaker": "moved", "line": 22.0, "fetched_at_et": late},
+        {}, {"bookmaker": "b"},
+        {"bookmaker": "impossible", "over": 9.0},  # adds up to less than 100%
+        {"bookmaker": "alone", "line": 22.5},
+        {"bookmaker": "whole", "line": 22.0},
     ])
     row = st.market_rows(_model_rows(), odds).iloc[0]
-    assert row["market"] == pytest.approx(0.5) and row["books"] == 1
+    assert row["market"] == pytest.approx(0.5) and row["books"] == 2 and row["line"] == 20.5
     assert row["over"] == pytest.approx(1 + 10 / 11)
     assert row["model"] == pytest.approx(0.5)
+
+
+def test_one_bookmaker_is_not_a_market() -> None:
+    assert st.market_rows(_model_rows(), _odds(rows=[{}])).empty
 
 
 def test_reports_after_the_price_are_hidden(session) -> None:
@@ -78,33 +83,43 @@ def test_reports_after_the_price_are_hidden(session) -> None:
     assert len(hidden) == (everything["game_id"] != game).sum()  # other games are untouched
 
 
-def test_a_game_is_looked_at_once_per_window(session) -> None:
+def test_a_priced_game_is_not_asked_about_again(session) -> None:
     from ml.data.utils.db import log_ingestion
 
-    first = ingest_odds.due_games(session)
-    for game in first:
-        log_ingestion(session, "odds", game["key"], "success")
+    session.execute(text("DELETE FROM ingestion_log WHERE source = 'odds'"))  # rolled back
+    games = ingest_odds.due_games(session)
+    assert games
+    for i, game in enumerate(games):  # one that had no prices is not retried straight away
+        log_ingestion(session, "odds", game["game_id"], "success" if i else "failed")
     assert ingest_odds.due_games(session) == []
+
+
+def test_consecutive_days_share_a_request() -> None:
+    d = [date(2026, 12, n) for n in (20, 21, 21, 23)]
+    assert ingest_odds.date_ranges(d) == [(d[0], d[1]), (d[3], d[3])]
 
 
 def test_bets_need_value_after_the_stress() -> None:
     outcomes = pd.DataFrame({"game_id": ["1"], "player_id": [3], "points": [30.0]})
     fair = st.evaluate_market(st.market_rows(_model_rows(), _odds()), outcomes)
     assert fair["bets"] == 0 and not fair["enough"]
-    long = st.evaluate_market(st.market_rows(_model_rows(), _odds(rows=[{"over": 2.5}])), outcomes)
-    assert long["bets"] == 1 and long["profit"] == pytest.approx(1.5)
+    long = st.evaluate_market(st.market_rows(_model_rows(), _odds(rows=[
+        {"over": 2.2, "under": 1.7}, {"bookmaker": "b", "over": 2.3, "under": 1.7}])), outcomes)
+    assert long["bets"] == 1 and long["profit"] == pytest.approx(1.25)  # the average price
 
 
 EVENT = {
+    "status": {"startsAt": "2026-12-23T00:30:00.000Z"},  # 22 December in New York
     "teams": {"home": {"names": {"long": "Boston Celtics"}}, "away": {"names": {"long": "LA Clippers"}}},
     "players": {"JT_NBA": {"name": "Jayson Tatum"}},
     "odds": {
         f"{stat}-{who}-{period}-ou-{side}": {
             "statID": stat, "statEntityID": who, "periodID": period, "betTypeID": "ou", "sideID": side,
             "byBookmaker": {
-                "draftkings": {"odds": "-110", "overUnder": "26.5", "available": True},
-                "closed": {"odds": "-110", "overUnder": "26.5", "available": False},
-                "moved": {"odds": "-110", "overUnder": "26.5" if side == "over" else "27.5", "available": True},
+                # odds/overUnder are the last price during the game: they know the result
+                "draftkings": {"odds": "+900", "overUnder": "31.5", "closeOdds": "-110", "closeOverUnder": "26.5"},
+                "live only": {"odds": "-110", "overUnder": "26.5"},
+                "moved": {"closeOdds": "-110", "closeOverUnder": "26.5" if side == "over" else "27.5"},
             },
         }
         for stat in ("points", "steals") for who in ("JT_NBA", "home") for period in ("game", "1q")
@@ -113,26 +128,22 @@ EVENT = {
 }
 
 
-def test_only_open_two_sided_full_game_player_props_are_read() -> None:
+def test_only_two_sided_closing_prices_are_read() -> None:
     rows = ingest_odds.parse_event(EVENT)
     assert len(rows) == 1
-    assert rows[0]["bookmaker"] == "draftkings" and rows[0]["over"] == pytest.approx(1 + 100 / 110)
+    assert rows[0]["bookmaker"] == "draftkings" and rows[0]["line"] == 26.5 and rows[0]["over"] == pytest.approx(1 + 100 / 110)
 
 
-def test_games_are_matched_by_both_full_names() -> None:
-    games = [{"home": "Boston Celtics", "away": "Los Angeles Clippers"}]
-    assert ingest_odds.match_game(EVENT, games) is games[0]
-    assert ingest_odds.match_game(EVENT, [{"home": "Boston Celtics", "away": "Los Angeles Lakers"}]) is None
+def test_games_are_matched_by_date_and_both_full_names() -> None:
+    game = {"game_date": date(2026, 12, 22), "home": "Boston Celtics", "away": "Los Angeles Clippers"}
+    assert ingest_odds.match_game(EVENT, [game]) is game
+    assert ingest_odds.match_game(EVENT, [{**game, "away": "Los Angeles Lakers"}]) is None
+    assert ingest_odds.match_game(EVENT, [{**game, "game_date": date(2026, 12, 23)}]) is None
 
 
-@pytest.mark.parametrize("sql", [
-    "INSERT INTO prop_odds VALUES ('x', {p}, 'points', 'b', 20.5, '2026-01-01 20:00', '2026-01-01 19:00', 1.9, 1.9)",
-    "UPDATE prop_odds SET line = 1",
-])
-def test_odds_after_tipoff_and_edits_are_refused(session, sql) -> None:
-    player = session.scalar(text("SELECT min(player_id) FROM players"))
+def test_edited_odds_are_refused(session) -> None:
     with pytest.raises(DBAPIError):
-        session.execute(text(sql.format(p=player)))
+        session.execute(text("UPDATE prop_odds SET line = 1"))
 
 
 def test_grid_has_the_median_where_expected() -> None:

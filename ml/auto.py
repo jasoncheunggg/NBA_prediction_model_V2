@@ -116,6 +116,47 @@ def new_games() -> bool:
         return session.scalar(count) > before
 
 
+def update() -> int:
+    with session_scope() as session:
+        todo = decide(read_state(session))
+    problem = ""
+    if "check_games" in todo:
+        try:
+            if new_games():
+                todo = {"full"}
+        except (NBAApiError, SystemExit) as exc:  # still refresh injuries below
+            problem = str(exc)
+    if "full" in todo:
+        return daily.update_all(injuries_only=False)
+    if "starters" in todo and not problem:
+        # The league publishes these a little after the final whistle. One call per
+        # game, so just ask again next time if they are still missing.
+        try:
+            check_connectivity()
+            with session_scope() as session:
+                ingest_starters(session, [current_season()])
+        except SystemExit as exc:
+            problem = str(exc)
+    if "injuries" in todo:
+        daily.update_all(injuries_only=True)
+    logger.info("done: %s", ", ".join(sorted(todo)) or "nothing to update")
+    if problem:
+        logger.error("%s", problem)
+        return 1
+    return 0
+
+
+def collect_odds() -> None:
+    """Closing prices of finished games. Asks for nothing when there are none waiting."""
+    if (key := api_key()) is None:
+        return
+    try:
+        with session_scope() as session:
+            ingest_odds(session, key)
+    except Exception as exc:  # never print the request: its headers hold the key
+        logger.error("odds not collected: %s", type(exc).__name__)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s")
     ensure_tables()
@@ -123,41 +164,10 @@ def main() -> int:
         if not mine:
             logger.info("another update is already running")
             return 0
-        with session_scope() as session:
-            todo = decide(read_state(session))
-        problem = ""
-        # First, because prices are the only thing that cannot be fetched after tip-off.
-        # `due_games` makes most runs free; a failure must not hold up the rest.
-        if (key := api_key()) is not None:
-            try:
-                with session_scope() as session:
-                    ingest_odds(session, key)
-            except Exception as exc:  # never print the request: its headers hold the key
-                logger.error("odds not collected: %s", type(exc).__name__)
-        if "check_games" in todo:
-            try:
-                if new_games():
-                    todo = {"full"}
-            except (NBAApiError, SystemExit) as exc:  # still refresh injuries below
-                problem = str(exc)
-        if "full" in todo:
-            return daily.update_all(injuries_only=False)
-        if "starters" in todo and not problem:
-            # The league publishes these a little after the final whistle. One call per
-            # game, so just ask again next time if they are still missing.
-            try:
-                check_connectivity()
-                with session_scope() as session:
-                    ingest_starters(session, [current_season()])
-            except SystemExit as exc:
-                problem = str(exc)
-        if "injuries" in todo:
-            daily.update_all(injuries_only=True)
-    logger.info("done: %s", ", ".join(sorted(todo)) or "nothing to update")
-    if problem:
-        logger.error("%s", problem)
-        return 1
-    return 0
+        try:
+            return update()
+        finally:  # another website, so it can work when stats.nba.com does not
+            collect_odds()
 
 
 if __name__ == "__main__":

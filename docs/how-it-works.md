@@ -13,7 +13,8 @@ For each player on tonight's slate, the app:
 3. reads the chance of going over or under **your line** from that range.
 
 It predicts well-calibrated chances: when it says 60%, it should happen about 60% of the time.
-It has **not** been tested against sportsbook prices and does not claim to beat them.
+Against bookmakers' closing prices this season it was clearly **less accurate than they were**
+(see results.md), so it does not show where a bookmaker is wrong.
 
 ---
 

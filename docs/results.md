@@ -3,6 +3,34 @@
 The ongoing test on new games, with its rules, is in [test-plan.md](test-plan.md); live results
 are on the app's Model test page.
 
+## Against bookmakers, season so far (23 December 2026)
+
+Closing prices from six US bookmakers (margin removed, averaged), 59 nights up to 22 December,
+18,924 lines. Rules in [test-plan.md](test-plan.md). **The bookmakers were clearly closer.**
+
+| Same lines | Model | Bookmakers |
+|---|---|---|
+| Average squared error (Brier), lower is better | 0.2528 | 0.2462 |
+| Points | 0.2572 | 0.2494 |
+| Rebounds | 0.2512 | 0.2465 |
+| Assists | 0.2562 | 0.2462 |
+| Threes | 0.2463 | 0.2421 |
+
+- The gap is 0.0066 (95% interval 0.0052 to 0.0082). Saying 50% every time scores 0.2500, so on
+  these lines the model did worse than a coin flip's forecast.
+- **Betting wherever the model saw value lost money:** 7,527 one-unit bets, -376 units, -5.0% a bet
+  (95% interval -7.3% to -2.8%).
+- **Disagreeing with the bookmakers carried no information.** Where the model was at least 15 points
+  higher than them (397 lines), it said 67%, they said 48%, and 48% happened. Where it was at
+  least 15 lower (1,183 lines), it said 30%, they said 50%, and 51% happened.
+- Mixing 10 to 20% of the model into their chance did not improve it; 30% or more made it worse.
+  (This and the previous point were looked at afterwards, not fixed in the rules.)
+- This does not contradict the calibration result. There the line is his own average; here it is
+  the bookmakers' line, which already holds that and more.
+- The comparison is somewhat hard on the model: its newest stored injury report is typically 2.5
+  hours old at the start, while a closing price reflects all news.
+- Herbert Jones is missing (another name in the feed; fixed for later games).
+
 ## This season, served model, 2026-12-23
 
 `v2-points-defence` on 2026-27 games up to 22 December: 5,447 player-games with 18+ expected

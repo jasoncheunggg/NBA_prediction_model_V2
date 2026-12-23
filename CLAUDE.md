@@ -75,6 +75,8 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 - `docs/test-plan.md` holds the frozen rules of the live test. Never change them, or the frozen
   model, once results exist; a change starts a new dated test.
 - Against bookmakers, a forecast may only use injury reports published before the price was taken.
+  Odds are closing prices, fetched after the games. In a finished game the feed's plain `odds` are
+  in-game prices that know the result: use only `closeOdds`.
 - Results live in [docs/results.md](docs/results.md), never here.
 
 ## Data quirks

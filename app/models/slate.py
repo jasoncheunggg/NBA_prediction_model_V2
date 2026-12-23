@@ -113,9 +113,9 @@ class ParlayCheck(Base):
 
 
 class PropOdds(Base):
-    """Bookmaker player-prop prices, collected before tip-off, as decimal odds.
+    """Bookmaker player-prop prices when the game started (closing prices), as decimal odds.
 
-    Rows cannot be edited or added after tip-off. They CAN be deleted, unlike the track
+    Fetched after the game, one per bookmaker. Rows cannot be edited. They CAN be deleted, unlike the track
     record: the provider's terms require deleting its data if the account is closed.
     """
 
@@ -125,13 +125,12 @@ class PropOdds(Base):
     player_id: Mapped[int] = mapped_column(ForeignKey("players.player_id"), primary_key=True)
     stat: Mapped[str] = mapped_column(String(32), primary_key=True)
     bookmaker: Mapped[str] = mapped_column(String(32), primary_key=True)
-    line: Mapped[float] = mapped_column(Float, primary_key=True)
-    fetched_at_et: Mapped[datetime] = mapped_column(DateTime, primary_key=True)
+    line: Mapped[float] = mapped_column(Float, nullable=False)
+    fetched_at_et: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     tipoff_et: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     over: Mapped[float] = mapped_column(Float, nullable=False)
     under: Mapped[float] = mapped_column(Float, nullable=False)
 
     __table_args__ = (
-        CheckConstraint("fetched_at_et < tipoff_et", name="ck_prop_odds_before_tipoff"),
         CheckConstraint('"over" > 1 AND under > 1', name="ck_prop_odds_decimal"),
     )
