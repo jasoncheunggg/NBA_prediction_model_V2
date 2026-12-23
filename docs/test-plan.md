@@ -13,7 +13,7 @@ count.
 |---|---|---|
 | 1. Season so far | 2026-27 up to 22 December 2026 | Are the chances accurate, and better than simple averages? |
 | 2. New games | From 23 December 2026 | Does that hold on games nobody had seen? |
-| 3. Bookmakers | Games with odds collected before tip-off | Does it know anything they don't? |
+| 3. Bookmakers | Games with closing prices (changed, see the end) | Does it know anything they don't? |
 
 Test 1 is not perfectly clean: these games were looked at once, on 23 December, to confirm the
 choice of v2. No part of the model was fitted on them. Test 2 is clean.
@@ -41,3 +41,18 @@ injury reports published before the start.
 *Clarified 23 December 2026, before any odds were collected:* against bookmakers, the forecast
 uses only injury reports published by the time the prices were taken, and all prices for a game
 come from the same look. Otherwise later news would pass for value.
+
+## Test 3 changed on 23 December 2026, before any odds were stored or compared
+
+Odds were going to be collected in the hours before tip-off. The provider turned out to keep each
+bookmaker's closing price (its price "at event start time"), so they are now fetched after the
+games. This replaces the two rules above about when prices are taken. For test 3:
+
+- **Two groups, never mixed:** the season so far (up to 22 December) and new games (from
+  23 December). Each needs 500 lines over 10 nights. Only the new games are a clean test.
+- **Injury news:** only reports published at least 30 minutes before the start. The exact moment
+  of a closing price is not documented, so this errs against the model.
+- **Prices used:** both sides at the same line, together adding up to between 100% and 125%, and
+  at least two bookmakers on that line. The line most bookmakers offer is used.
+- **Bets are made at the average price, not the best one.** A finished game does not show whether
+  a bookmaker had withdrawn its price, and one stale price would look like value.
