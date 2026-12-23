@@ -4,7 +4,7 @@ One file because the parts only make sense together: the statline models were tr
 this availability model's expected minutes and on this exact column list.
 
     python -m ml.models.bundle --version v1-baseline
-    python -m ml.models.bundle --version v2-opponent --groups team_defence --activate
+    python -m ml.models.bundle --version v2-x --groups points=team_defence --activate
 """
 
 from __future__ import annotations
@@ -41,8 +41,9 @@ class Bundle:
     version: str
     train_through: str
     trained_at: str
-    groups: tuple[str, ...]
-    columns: list[str]
+    #: Opponent feature groups and the exact input columns, per stat.
+    groups: dict[str, tuple[str, ...]]
+    columns: dict[str, list[str]]
     availability: AvailabilityModels
     statlines: dict
     quantiles: tuple[float, ...]
@@ -75,17 +76,18 @@ def load(name: str | None = None) -> Bundle:
     return joblib.load(path)
 
 
-def train(matrix: pd.DataFrame, pool: pd.DataFrame, *, name: str, groups, train_through: str) -> Bundle:
-    columns = feature_columns(tuple(groups))
+def train(matrix: pd.DataFrame, pool: pd.DataFrame, *, name: str, groups: dict, train_through: str) -> Bundle:
+    groups = {t: tuple(groups.get(t, ())) for t in STATLINE_TARGETS}
+    columns = {t: feature_columns(groups[t]) for t in STATLINE_TARGETS}
     return Bundle(
         version=name,
         train_through=train_through,
         trained_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        groups=tuple(groups),
+        groups=groups,
         columns=columns,
         availability=train_availability(pool, train_through=train_through),
         statlines={
-            t: train_statline(matrix, t, train_through=train_through, columns=columns)
+            t: train_statline(matrix, t, train_through=train_through, columns=columns[t])
             for t in STATLINE_TARGETS
         },
         quantiles=QUANTILE_GRID,
@@ -100,7 +102,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)-7s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--version", required=True)
-    parser.add_argument("--groups", nargs="*", default=[], choices=list(GROUPS))
+    parser.add_argument(
+        "--groups", nargs="*", default=[], metavar="STAT=GROUP[,GROUP]",
+        help=f"opponent groups per stat, from {list(GROUPS)}; others stay baseline",
+    )
     # The season in progress stays out, so its games remain an honest test.
     parser.add_argument("--train-through", default="2025-26")
     parser.add_argument(
@@ -109,6 +114,12 @@ def main() -> None:
     )
     parser.add_argument("--activate", action="store_true", help="serve this version")
     args = parser.parse_args()
+    groups = {}
+    for item in args.groups:
+        stat, _, names = item.partition("=")
+        groups[stat] = tuple(names.split(","))
+        if stat not in STATLINE_TARGETS or not set(groups[stat]) <= set(GROUPS):
+            parser.error(f"unknown stat or group in {item!r}")
 
     with session_scope() as session:
         if not args.cached_matrix or not MATRIX_CACHE.exists():
@@ -117,7 +128,7 @@ def main() -> None:
         pool = build_pool(session)
     matrix = pd.read_parquet(MATRIX_CACHE)
     bundle = train(
-        matrix, pool, name=args.version, groups=args.groups, train_through=args.train_through
+        matrix, pool, name=args.version, groups=groups, train_through=args.train_through
     )
     print("saved", save(bundle))
     if args.activate:

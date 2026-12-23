@@ -37,7 +37,7 @@ def slate(session, monkeypatch):
     frame = pd.DataFrame([row])
     monkeypatch.setattr(main, "get_slate", lambda *a: frame)
     monkeypatch.setattr(
-        main, "bundle", lambda: SimpleNamespace(version="test", train_through="2025-26")
+        main, "bundle", lambda: SimpleNamespace(version="test", train_through="2025-26", groups={})
     )
     main.app.dependency_overrides[get_db] = lambda: session
     yield frame

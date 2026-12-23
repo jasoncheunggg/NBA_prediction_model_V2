@@ -38,7 +38,7 @@ def slate_features(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
     pool["expected_minutes"] = pool["p_play"] * pool["minutes_if_playing"]
     # `played` and `minutes` are outcomes. Drop them so nothing below can see them.
     pool = pool.drop(columns=["played", "minutes"])
-    return add_statline_features(session, pool, pool, opponent=bool(bundle.groups))
+    return add_statline_features(session, pool, pool, opponent=any(bundle.groups.values()))
 
 
 def project_slate(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
@@ -47,7 +47,7 @@ def project_slate(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
     if rows.empty:
         return rows
     for stat in STATLINE_TARGETS:
-        rows[f"{stat}_q"] = list(predict_statline(bundle.statlines[stat], rows, bundle.columns))
+        rows[f"{stat}_q"] = list(predict_statline(bundle.statlines[stat], rows, bundle.columns[stat]))
     names = pd.read_sql(
         text(
             """

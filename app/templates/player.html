@@ -22,6 +22,7 @@
 {% for s, name in stats.items() %}<tr><td>{{ name }}</td><td>{{ '%.1f'|format(p[s ~ '_q'][3]) }}</td><td>{{ '%.1f'|format(p[s ~ '_q'][1]) }} to {{ '%.1f'|format(p[s ~ '_q'][5]) }}</td></tr>{% endfor %}
 </tbody></table>
 <p>Based on <strong>{{ '%.1f'|format(p.expected_minutes) }} expected minutes</strong>: {{ '%.0f%%'|format(100 * p.p_play) }} chance he plays, times {{ '%.1f'|format(p.minutes_if_playing) }} minutes if he does.</p>
+<p class="dim">{% if bundle.groups.get(stat) %}The {{ stats[stat]|lower }} projection takes {{ p.opponent }}'s defence into account.{% else %}The {{ stats[stat]|lower }} projection does not take the opponent into account: in testing, that did not make the probabilities more reliable.{% endif %} The history below is context and does not change the numbers above.</p>
 </section>
 
 <section class="card"><h2>His games against {{ p.opponent }}</h2>
