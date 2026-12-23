@@ -6,7 +6,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.models import LineCheck
+from app.models import LineCheck, ParlayCheck
 
 #: Whitelist: the stat name goes into SQL as a column below.
 STATS = {
@@ -69,3 +69,63 @@ def calibration(frame: pd.DataFrame, bins: int = 5) -> pd.DataFrame:
     width = 100 // bins
     table.insert(0, "bucket", [f"{i * width}–{(i + 1) * width}%" for i in table.index])
     return table.reset_index(drop=True)
+
+
+def add_parlay(session: Session, **values) -> None:
+    session.add(ParlayCheck(**values))
+    session.commit()
+
+
+def leg_result(leg: dict, final: set[str], actual: dict) -> str:
+    """won, lost, void (did not play, or landed exactly on the line) or pending."""
+    if leg["game_id"] not in final:
+        return "pending"
+    value = actual.get((leg["game_id"], leg["player_id"], leg["stat"]))
+    if value is None or value == leg["line"]:
+        return "void"
+    return "won" if (value > leg["line"]) == leg["over"] else "lost"
+
+
+def parlay_result(results: list[str]) -> str:
+    """One lost leg loses it. Void legs drop out, as books usually do; a parlay with any
+    void is marked, because what was left is not the parlay that was priced."""
+    if "lost" in results:
+        return "lost"
+    if "pending" in results:
+        return "pending"
+    if "void" in results:
+        return "void" if set(results) == {"void"} else "won, reduced"
+    return "won"
+
+
+def graded_parlays(session: Session) -> list[dict]:
+    parlays = session.query(ParlayCheck).order_by(ParlayCheck.id.desc()).all()
+    games = list({leg["game_id"] for p in parlays for leg in p.legs})
+    rows = session.execute(
+        text(
+            f"""
+            SELECT g.game_id, s.player_id, {", ".join("s." + c for c in STATS)}
+              FROM games g LEFT JOIN player_game_stats s USING (game_id)
+             WHERE g.game_id = ANY(:games) AND NOT g.cancelled
+            """
+        ),
+        {"games": games},
+    ).mappings().all()
+    # A game counts as final only once its player stats are in, or every leg would be void.
+    final = {r["game_id"] for r in rows if r["player_id"] is not None}
+    actual = {(r["game_id"], r["player_id"], c): r[c] for r in rows for c in STATS}
+    out = []
+    for p in parlays:
+        legs = [{**leg, "result": leg_result(leg, final, actual)} for leg in p.legs]
+        out.append({"check": p, "legs": legs, "result": parlay_result([x["result"] for x in legs])})
+    return out
+
+
+def parlay_summary(parlays: list[dict]) -> dict | None:
+    """Expected against actual wins. Only parlays where every leg counted."""
+    done = [p for p in parlays if p["result"] == "won"
+            or p["result"] == "lost" and all(x["result"] in ("won", "lost") for x in p["legs"])]
+    if not done:
+        return None
+    return {"n": len(done), "expected": sum(p["check"].p_all for p in done),
+            "won": sum(p["result"] == "won" for p in done)}

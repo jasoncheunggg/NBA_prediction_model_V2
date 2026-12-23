@@ -59,7 +59,8 @@ def test_check_saves_once_and_shows_the_odds(session, slate) -> None:
     client = TestClient(main.app)
     page = _post(client, slate)
     assert page.status_code == 200
-    assert "Saved to your record" in page.text and "50%" in page.text  # the median
+    assert "Saved to your record" in page.text
+    assert "Exactly 20.0 (void)" in page.text  # a whole-number line can land exactly
     client.get(str(page.url))  # a refresh must not save again
     assert _saved(session) == 1
     assert slate.iloc[0]["full_name"] in client.get("/record").text

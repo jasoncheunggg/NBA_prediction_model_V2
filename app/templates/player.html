@@ -14,9 +14,11 @@
 <label>Line<input name="line" type="number" min="0" max="100" step="0.5" required value="{{ line if line is not none }}" placeholder="24.5"></label>
 <button>Check line</button>
 </form>
-{% if over is not none %}
-<div class="odds"><div>Over {{ line }}<b>{{ '%.0f%%'|format(100 * over) }}</b></div><div>Under {{ line }}<b>{{ '%.0f%%'|format(100 - 100 * over) }}</b></div></div>
+{% if chances %}
+<div class="odds"><div>Over {{ line }}<b>{{ '%.0f%%'|format(100 * chances[0]) }}</b></div><div>Under {{ line }}<b>{{ '%.0f%%'|format(100 * chances[1]) }}</b></div>{% if chances[2] %}<div>Exactly {{ line }} (void)<b>{{ '%.0f%%'|format(100 * chances[2]) }}</b></div>{% endif %}</div>
 <p class="dim">{% if logged == 'yes' %}Saved to your record.{% elif logged == 'late' %}Not saved: this game has already tipped off.{% elif logged == 'no-tipoff' %}Not saved: the tip-off time is not known yet.{% endif %}</p>
+{% if not chances[2] %}<form method="post" action="/parlay/add" style="margin-bottom:16px"><input type="hidden" name="day" value="{{ day }}"><input type="hidden" name="game_id" value="{{ p.game_id }}"><input type="hidden" name="player_id" value="{{ p.player_id }}"><input type="hidden" name="stat" value="{{ stat }}"><input type="hidden" name="line" value="{{ line }}">
+<button class="quiet" name="side" value="over">Add over to parlay</button><button class="quiet" name="side" value="under">Add under to parlay</button></form>{% else %}<p class="dim">Parlay lines must end in .5.</p>{% endif %}
 {% endif %}
 <table><thead><tr><th>If he plays</th><th>Median</th><th>10–90% range</th></tr></thead><tbody>
 {% for s, name in stats.items() %}<tr><td>{{ name }}</td><td>{{ '%.1f'|format(p[s ~ '_q'][3]) }}</td><td>{{ '%.1f'|format(p[s ~ '_q'][1]) }} to {{ '%.1f'|format(p[s ~ '_q'][5]) }}</td></tr>{% endfor %}

@@ -22,12 +22,12 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app import matchup, record, updater
+from app import matchup, record, slip, updater
 from app.core.db import SessionLocal, get_db
 from ml.data.utils.db import ensure_tables
 from ml.data.utils.seasons import nba_now, nba_today
 from ml.models.bundle import Bundle, load
-from ml.models.quantiles import prob_exceeds
+from ml.models.quantiles import line_chances
 from ml.slate import MIN_EXPECTED_MINUTES, project_slate
 
 
@@ -40,6 +40,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="NBA Props", lifespan=lifespan)
+app.include_router(slip.router)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals.update(stats=record.STATS, isna=pd.isna)
 
@@ -152,7 +153,7 @@ def player(
     table = matchup.defence_table(session, p["season"], day)
     return page(
         request, "player.html", session, day=day, p=p, stat=stat, line=line, logged=logged,
-        over=None if line is None else float(prob_exceeds(p[f"{stat}_q"], line)[0]),
+        chances=None if line is None else line_chances(p[f"{stat}_q"], line),
         season_avg=matchup.season_averages(session, player_id, p["season"], day),
         last_avg=matchup.averages(meetings.head(5)), career_avg=matchup.averages(meetings),
         meetings=meetings.head(5).to_dict("records"),
@@ -174,10 +175,13 @@ def check(
     now, tipoff = nba_now(), p["tipoff_et"]
     logged = "no-tipoff" if pd.isna(tipoff) else "late" if now >= tipoff else "yes"
     if logged == "yes":
+        over, under, _ = line_chances(p[f"{stat}_q"], line)
         record.add_check(
             session, checked_at_et=now, game_id=game_id, game_date=day,
             tipoff_et=pd.Timestamp(tipoff).to_pydatetime(), player_id=player_id, stat=stat,
-            line=line, p_over=float(prob_exceeds(p[f"{stat}_q"], line)[0]),
+            line=line,
+            # Exact hits are void and never graded, so store the chance given no exact hit.
+            p_over=over / (over + under),
             median=float(p[f"{stat}_q"][3]), expected_minutes=float(p["expected_minutes"]),
             model_version=bundle().version,
         )
@@ -187,10 +191,11 @@ def check(
 
 @app.get("/record")
 def track_record(request: Request, session: Session = Depends(get_db)):
-    checks = record.graded(session)
+    checks, parlays = record.graded(session), record.graded_parlays(session)
     return page(
         request, "record.html", session, checks=checks.head(200).to_dict("records"),
         buckets=record.calibration(checks).to_dict("records"),
+        parlays=parlays[:100], summary=record.parlay_summary(parlays),
     )
 
 

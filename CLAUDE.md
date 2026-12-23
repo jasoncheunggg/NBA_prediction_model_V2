@@ -2,10 +2,11 @@
 
 A local tool for one person, on one Mac. Pick a player in tonight's slate, type a line
 (points / rebounds / assists / threes), and see P(over), P(under), the projected median, a
-10–90% range, the expected minutes behind them, and a defensive-matchup panel. Lines are
+10–90% range, the expected minutes behind them, and a defensive-matchup panel. Lines can be
+combined into a parlay. Lines are
 typed by hand. The owner is still learning: explain non-obvious choices in commit messages.
 
-Out of scope for the MVP: odds APIs, deployment, accounts, parlays, team-game forecasts, a
+Out of scope for the MVP: odds APIs, deployment, accounts, team-game forecasts, a
 separate frontend framework.
 
 ## Known issue: VPNs block stats.nba.com
@@ -49,7 +50,7 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 - `app/updater.py`: while the page runs, starts `ml.auto` as a separate process every 15
   minutes to fetch only what is missing. So starting the page DOES lead to nba_api calls.
   New games feed the features; model weights change only when a new version is trained.
-- `line_checks` is append-only, enforced by a database trigger. Grades are computed, never stored.
+- `line_checks` and `parlay_checks` are append-only, enforced by a database trigger. Grades are computed, never stored.
 - `ml/evaluation/`: backtests. `salvage/` (gitignored): the abandoned project, reference only.
 - Flow: candidate pool → availability model → expected minutes → player features → quantiles
   per stat → `prob_exceeds(line)`.
@@ -63,6 +64,11 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 - Projections are conditional on the player appearing.
 - Judge models by pinball loss and over/under calibration at half-point lines. Interval
   coverage misleads for low-count stats such as threes.
+- Never multiply same-game legs. `ml/models/parlay.py` joins them with correlations measured on
+  held-out games; one player's depend on how much he scores. Refit after changing the model:
+  `python -m ml.evaluation.parlay_correlation --save`.
+- Stats are whole numbers, so a whole-number line can push. Use `line_chances`, not
+  `prob_exceeds`, for anything shown to the owner; parlays accept only .5 lines.
 - A new feature stays only if it beats the active model on the same held-out games.
 - Model versions are never overwritten. `ml/models/active_model.txt` names the served one.
 - Results live in [docs/results.md](docs/results.md), never here.

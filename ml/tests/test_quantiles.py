@@ -21,6 +21,7 @@ from ml.evaluation.metrics import interval_coverage, pinball_loss
 from ml.models.quantiles import (
     QUANTILE_GRID,
     predict_quantiles,
+    line_chances,
     prob_exceeds,
 )
 
@@ -136,3 +137,10 @@ class TestMetrics:
         y = np.array([5.0, 10.0, 11.0, -1.0])  # inside, boundary, above, below
         cov = interval_coverage(y, preds, (0.25, 0.75), 0.25, 0.75)
         assert cov == pytest.approx(0.5)  # 5 inside, 10 on the boundary count
+
+
+def test_whole_number_lines_leave_room_for_an_exact_hit() -> None:
+    over, under, push = line_chances(ROW, 118.0)
+    assert push > 0 and over + under + push == pytest.approx(1)
+    assert over == pytest.approx(prob_exceeds(ROW, 118.5)[0])
+    assert line_chances(ROW, 118.5)[2] == 0

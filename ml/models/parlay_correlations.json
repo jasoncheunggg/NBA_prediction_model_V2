@@ -1,0 +1,115 @@
+{
+ "about": "Residual correlations of same-game legs. Made by ml.evaluation.parlay_correlation.",
+ "seasons": [
+  "2024-25",
+  "2025-26",
+  "2026-27"
+ ],
+ "player_games": 39210,
+ "rho": {
+  "same_player:points+rebounds": {
+   "scoring": [
+    7.4,
+    10.5,
+    14.2,
+    21.6
+   ],
+   "rho": [
+    0.333,
+    0.303,
+    0.238,
+    0.161
+   ]
+  },
+  "same_player:assists+points": {
+   "scoring": [
+    7.4,
+    10.5,
+    14.2,
+    21.6
+   ],
+   "rho": [
+    0.248,
+    0.224,
+    0.16,
+    0.051
+   ]
+  },
+  "same_player:points+three_pointers_made": {
+   "scoring": [
+    7.4,
+    10.5,
+    14.2,
+    21.6
+   ],
+   "rho": [
+    0.825,
+    0.751,
+    0.716,
+    0.609
+   ]
+  },
+  "same_player:assists+rebounds": {
+   "scoring": [
+    7.4,
+    10.5,
+    14.2,
+    21.6
+   ],
+   "rho": [
+    0.262,
+    0.215,
+    0.22,
+    0.146
+   ]
+  },
+  "same_player:rebounds+three_pointers_made": {
+   "scoring": [
+    7.4,
+    10.5,
+    14.2,
+    21.6
+   ],
+   "rho": [
+    0.186,
+    0.133,
+    0.107,
+    0.092
+   ]
+  },
+  "same_player:assists+three_pointers_made": {
+   "scoring": [
+    7.4,
+    10.5,
+    14.2,
+    21.6
+   ],
+   "rho": [
+    0.16,
+    0.156,
+    0.105,
+    0.045
+   ]
+  },
+  "teammates:points+points": -0.027,
+  "teammates:points+rebounds": 0.014,
+  "teammates:assists+points": 0.067,
+  "teammates:points+three_pointers_made": -0.023,
+  "teammates:rebounds+rebounds": 0.002,
+  "teammates:assists+rebounds": 0.002,
+  "teammates:rebounds+three_pointers_made": 0.004,
+  "teammates:assists+assists": 0.001,
+  "teammates:assists+three_pointers_made": 0.065,
+  "teammates:three_pointers_made+three_pointers_made": -0.012,
+  "opponents:points+points": 0.016,
+  "opponents:points+rebounds": -0.008,
+  "opponents:assists+points": 0.01,
+  "opponents:points+three_pointers_made": 0.005,
+  "opponents:rebounds+rebounds": 0.021,
+  "opponents:assists+rebounds": -0.015,
+  "opponents:rebounds+three_pointers_made": -0.007,
+  "opponents:assists+assists": 0.01,
+  "opponents:assists+three_pointers_made": 0.005,
+  "opponents:three_pointers_made+three_pointers_made": -0.001
+ }
+}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% macro pc(x, d=0) %}{{ ('%.' ~ d ~ 'f%%')|format(100 * x) }}{% endmacro %}
+{% macro small(x) %}{{ pc(x, 1 if x < 0.1 else 0) }}{% endmacro %}
+{% block title %}Parlay{% endblock %}
+{% block body %}
+<h1>Parlay</h1>
+{% if message %}<p class="{{ 'dim' if message.startswith('Saved') else 'warn' }}" role="status">{{ message }}</p>{% endif %}
+
+<section class="card"><h2>Add a leg</h2>
+<form method="post" action="/parlay/add">
+<input type="hidden" name="day" value="{{ day }}"><input type="hidden" name="odds" value="{{ odds }}">
+<label>Player, {{ day.strftime('%-d %b') }}<input name="player" list="players" required autocomplete="off" placeholder="Start typing a name" size="28"></label>
+<datalist id="players">{% for p in players %}<option value="{{ p }}">{% endfor %}</datalist>
+<label>Stat<select name="stat">{% for s, name in stats.items() %}<option value="{{ s }}">{{ name }}</option>{% endfor %}</select></label>
+<label>Side<select name="side"><option value="over">Over</option><option value="under">Under</option></select></label>
+<label>Line<input name="line" type="number" min="0.5" max="99.5" step="1" required placeholder="24.5"></label>
+<button>Add leg</button>
+</form></section>
+
+<section class="card"><h2>Legs</h2>
+{% if legs %}
+<table><thead><tr><th>Leg</th><th>Chance</th><th>Median</th><th>Exp. min</th><th>Plays</th><th></th></tr></thead><tbody>
+{% for l in legs %}<tr><td>{{ l.name }} {{ 'over' if l.over else 'under' }} {{ l.line }} {{ stats[l.stat]|lower }}{% if l.team %} <span class="dim">{{ l.team }} v {{ l.opponent }}{% if l.tipoff %}, {{ l.tipoff.strftime('%-d %b') }}{% endif %}</span>{% endif %}{% if l.problem %} <span class="warn">{{ l.problem }}, remove this leg</span>{% elif l.status %} <span class="warn">{{ l.status }}</span>{% endif %}</td>
+{% if l.p is defined %}<td>{{ pc(l.p) }}</td><td>{{ '%.1f'|format(l.median) }}</td><td>{{ '%.0f'|format(l.expected_minutes) }}</td><td>{{ pc(l.p_play) }}</td>{% else %}<td>–</td><td>–</td><td>–</td><td>–</td>{% endif %}
+<td><form method="post" action="/parlay/remove" style="justify-content:end"><input type="hidden" name="index" value="{{ loop.index0 }}"><input type="hidden" name="odds" value="{{ odds }}"><button class="quiet" aria-label="Remove {{ l.name }}">Remove</button></form></td></tr>{% endfor %}
+</tbody></table>
+<form method="post" action="/parlay/clear" style="margin-top:12px"><button class="quiet">Clear all</button></form>
+{% else %}<p>No legs yet. Add one above, or check a line on a player's page and add it from there.</p>{% endif %}
+{% if legs|length == 1 %}<p class="dim">Add at least one more leg.</p>{% endif %}
+</section>
+
+{% if result %}
+<section class="card"><h2>All {{ legs|length }} legs hit</h2>
+<div class="odds"><div>Chance<b>{{ small(result.p) }}</b></div><div>Fair odds<b>{{ result.fair_american }}</b></div>{% if result.odds %}<div>Value at {{ odds }}<b>{{ '%+.0f%%'|format(100 * result.value) }}</b></div>{% endif %}</div>
+<form id="odds" method="get" action="/parlay" style="margin:12px 0"><label>Odds you are offered<input name="odds" value="{{ odds }}" placeholder="+450 or 5.50" size="12"></label><button>Compare</button></form>
+<table><tbody>
+{% if result.odds %}<tr><td>Chance needed to break even at {{ odds }}</td><td>{{ small(result.break_even) }}</td></tr>{% endif %}
+<tr><td>Fair odds, decimal</td><td>{{ '%.2f'|format(result.fair_decimal) if result.fair_decimal else '–' }}</td></tr>
+<tr><td>If every leg were 3 percentage points less likely</td><td>{{ small(result.stressed) }}{% if result.odds %} ({{ '%+.0f%%'|format(100 * result.stressed_value) }} value){% endif %}</td></tr>
+<tr><td>If the legs were unrelated (simply multiplied)</td><td>{{ small(result.independent) }}</td></tr>
+<tr><td>Misses by exactly one leg</td><td>{{ small(result.one_short) }}</td></tr>
+<tr><td>Least likely leg</td><td>{{ result.weakest.name }} {{ stats[result.weakest.stat]|lower }}, {{ pc(result.weakest.p) }}</td></tr>
+<tr><td>Everyone plays</td><td>{{ pc(result.all_play) }}</td></tr>
+</tbody></table>
+{% if result.odds %}<p class="dim">Value is the average return per unit staked if the model were exactly right. {% if result.value > 0 and result.stressed_value <= 0 %}<span class="warn">It disappears if each leg is only 3 percentage points less likely, so treat it as no value.</span>{% endif %}</p>{% endif %}
+<p class="dim">{% if result.same_game %}Legs in the same game are linked, using how those stats moved together in past seasons.{% else %}Legs in different games are treated as unrelated.{% endif %} Small errors in each leg multiply, so a parlay is less certain than a single line. Assumes everyone plays; books usually drop a void leg and change the payout.</p>
+<button form="odds" formmethod="post" formaction="/parlay/save" name="seen" value="{{ result.p }}">Save to my record</button>
+</section>
+{% endif %}
+{% endblock %}

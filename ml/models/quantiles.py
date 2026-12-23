@@ -83,6 +83,17 @@ def prob_exceeds(
     return 1.0 - np.clip(cdf, 0.0, 1.0)
 
 
+def line_chances(quantile_values: np.ndarray, line: float) -> tuple[float, float, float]:
+    """(over, under, push) for one player. Stats are whole numbers, so a whole-number line
+    can land exactly: 20 is over 19.5 and under 20.5. Ignoring that overstates the over."""
+    if line % 1:
+        over = float(prob_exceeds(quantile_values, line)[0])
+        return over, 1 - over, 0.0
+    over = float(prob_exceeds(quantile_values, line + 0.5)[0])
+    under = 1 - float(prob_exceeds(quantile_values, line - 0.5)[0]) if line > 0 else 0.0
+    return over, under, 1 - over - under
+
+
 def _segment_slope(x0: float, x1: float, q0: float, q1: float) -> float:
     """CDF slope of the segment (x0, q0) -> (x1, q1); zero when degenerate.
 

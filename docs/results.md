@@ -61,6 +61,29 @@ Checked afterwards on 2026-27 to 22 December (9,119 appearances): points pinball
 - Head-to-head history and tracked matchups did not earn a place in the model. Treat them on
   the page as context, not as a signal.
 
+## Parlays: linked legs or simple multiplication? 2026-12-23
+
+Same-game slips drawn from games after 2024-25, with correlations fitted on 2024-25 only.
+Overs near each player's recent average; 6,000 slips per row, standard error 0.3 to 0.6 points.
+
+| Slip | Really hit | Linked (used) | Multiplied |
+|---|---|---|---|
+| One player, 2 legs | 25.8% | 24.5% | 20.3% |
+| One player, 3 legs | 15.3% | 14.9% | 9.2% |
+| One top scorer, 2 legs | 24.4% | 25.1% | 22.0% |
+| One top scorer, 3 legs | 13.1% | 14.7% | 10.3% |
+| Different players, 2 legs | 20.4% | 20.2% | 20.0% |
+| Different players, 3 legs | 8.9% | 9.4% | 9.2% |
+| Different players, 4 legs | 4.4% | 4.3% | 4.1% |
+
+- For one player, multiplying is badly wrong. For different players it hardly matters.
+- A star's stats move together less than a role player's (points and assists: 0.05 against
+  0.25), so the correlation depends on projected points. A single average overpriced stars.
+- **Three-leg parlays on a top scorer still come out somewhat too high.** Be sceptical of value
+  there. Part of the cause is the single lines: overs on top scorers run 0.7 to 1.6 percentage
+  points high in these games, and a parlay multiplies that.
+- Not tested: value against real sportsbook prices, and links between different games.
+
 ## Is it worth retraining as the season goes on? 2026-12-23
 
 Tested on 2,834 appearances from 1 to 22 December 2026, against the served setup (trained

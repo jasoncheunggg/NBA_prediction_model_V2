@@ -15,6 +15,7 @@ from sqlalchemy import (
     Integer,
     String,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -86,4 +87,26 @@ class LineCheck(Base):
         CheckConstraint("checked_at_et < tipoff_et", name="ck_line_checks_before_tipoff"),
         CheckConstraint("p_over >= 0 AND p_over <= 1", name="ck_line_checks_probability"),
         Index("ix_line_checks_game_id", "game_id"),
+    )
+
+
+class ParlayCheck(Base):
+    """A parlay saved before its first tip-off. Append-only, like `line_checks`.
+
+    Legs are stored as they were priced, in JSON because they are only read back whole.
+    """
+
+    __tablename__ = "parlay_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    checked_at_et: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    first_tipoff_et: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    legs: Mapped[list] = mapped_column(JSONB, nullable=False)
+    p_all: Mapped[float] = mapped_column(Float, nullable=False)
+    p_independent: Mapped[float] = mapped_column(Float, nullable=False)
+    decimal_odds: Mapped[float | None] = mapped_column(Float)
+    model_version: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("checked_at_et < first_tipoff_et", name="ck_parlay_checks_before_tipoff"),
     )
