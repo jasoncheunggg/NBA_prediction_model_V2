@@ -1,5 +1,29 @@
 # Model results
 
+The ongoing test on new games, with its rules, is in [test-plan.md](test-plan.md); live results
+are on the app's Model test page.
+
+## This season, served model, 2026-12-23
+
+`v2-points-defence` on 2026-27 games up to 22 December: 5,447 player-games with 18+ expected
+minutes, 426 games. Never trained on; looked at once before, to confirm v2.
+
+| Stat | Predicted over | Actual over | Calibration error (luck limit) | Pinball vs last 20 games | vs a smoothed average | Result |
+|---|---|---|---|---|---|---|
+| Points | 46.7% | 45.8% | 0.9 (1.8) | −5.9% (−6.7, −5.1) | −2.6% | Pass |
+| Rebounds | 46.6% | 45.7% | 1.7 (1.9) | −5.1% (−5.8, −4.4) | −1.8% | Pass |
+| Assists | 46.3% | 47.0% | 0.9 (1.9) | −4.5% (−5.3, −3.7) | −1.7% | Pass |
+| Threes | 40.6% | 40.8% | 2.0 (1.8) | −3.9% (−4.8, −3.0) | −0.8% | **Fail: calibration** |
+
+- **Threes:** partly because the model says exactly 0% for some players: 279 cases, of which 8
+  hit. To be fixed in a new version, not in this one.
+- **The benchmark in the rules is soft.** The smoothed average, added in review, is a fairer
+  opponent; the model still beats it, by less.
+- **Rebounds overs on top scorers** came out 3.6 percentage points too high, more than luck
+  explains (p about 0.05 allowing for the eight groups checked).
+- An exactly right model fails at least one of four stats about 17% of the time.
+- None of this says anything about beating a bookmaker.
+
 Lower is better for pinball loss, MAE, log loss and calibration error (ECE). Line ECE is
 measured at a half-point line near each player's 20-game average: 0.01 means a stated 60%
 happens about 59–61% of the time.

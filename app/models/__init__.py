@@ -14,7 +14,7 @@ from app.models.raw import (
     Team,
     TeamGameStats,
 )
-from app.models.slate import CurrentRoster, LineCheck, ParlayCheck, ScheduledGame
+from app.models.slate import CurrentRoster, LineCheck, ParlayCheck, PropOdds, ScheduledGame
 
 __all__ = [
     "CurrentRoster",
@@ -23,6 +23,7 @@ __all__ = [
     "InjuryReportEntry",
     "LineCheck",
     "ParlayCheck",
+    "PropOdds",
     "Player",
     "PlayerGameStats",
     "PlayerMatchup",

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from ml import daily
 from ml.data.ingest_games import ingest_games
+from ml.data.ingest_odds import api_key, ingest_odds
 from ml.data.ingest_starters import ingest_starters
 from ml.data.utils.db import ensure_tables, session_scope, update_lock
 from ml.data.utils.nba_api_client import NBAApiError, check_connectivity
@@ -125,6 +126,14 @@ def main() -> int:
         with session_scope() as session:
             todo = decide(read_state(session))
         problem = ""
+        # First, because prices are the only thing that cannot be fetched after tip-off.
+        # `due_games` makes most runs free; a failure must not hold up the rest.
+        if (key := api_key()) is not None:
+            try:
+                with session_scope() as session:
+                    ingest_odds(session, key)
+            except Exception as exc:  # never print the request: its headers hold the key
+                logger.error("odds not collected: %s", type(exc).__name__)
         if "check_games" in todo:
             try:
                 if new_games():

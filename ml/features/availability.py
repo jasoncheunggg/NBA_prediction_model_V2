@@ -158,6 +158,7 @@ def add_injury_features(
     *,
     seasons: list[str] | None = None,
     slate_date: date | None = None,
+    cutoffs: dict | None = None,
 ) -> pd.DataFrame:
     """Join pre-game reported status onto a candidate pool.
 
@@ -167,7 +168,9 @@ def add_injury_features(
     `loaders.NO_ENTRY_STATUS` for where that value came from and why it is not the
     top of the ladder.
     """
-    status = load_injury_status(session, seasons=seasons, slate_date=slate_date)
+    status = load_injury_status(
+        session, seasons=seasons, slate_date=slate_date, cutoffs=cutoffs
+    )
     if status.empty:
         pool = pool[~pool["report_only"]].drop(columns="report_only")
         return pool.assign(

@@ -140,7 +140,7 @@ def availability_seasons() -> tuple[str, ...]:
     return tuple(season_range("2019-20", current_season()))
 
 
-def build_pool(session, *, seasons=None, slate_date=None) -> pd.DataFrame:
+def build_pool(session, *, seasons=None, slate_date=None, cutoffs=None) -> pd.DataFrame:
     """The feature-complete candidate pool, for whole seasons or for one slate."""
     from ml.features.availability import (
         add_injury_features,
@@ -154,5 +154,5 @@ def build_pool(session, *, seasons=None, slate_date=None) -> pd.DataFrame:
         else {"seasons": list(seasons or availability_seasons())}
     )
     pool = build_candidate_pool(session, **scope)
-    pool = add_injury_features(session, pool, **scope)
+    pool = add_injury_features(session, pool, **scope, cutoffs=cutoffs)
     return add_player_features(session, pool)

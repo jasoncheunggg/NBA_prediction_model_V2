@@ -52,6 +52,18 @@ def run_once() -> None:
         logger.warning(status.problem)
 
 
+def score_model() -> None:
+    """Updates the model test when there are new games. Kept apart from `run_once`, so that a
+    problem here is not reported as a problem with the data."""
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "ml.evaluation.season_test", "--if-stale"], cwd=ROOT,
+            timeout=TIMEOUT_SECONDS, check=True, capture_output=True,
+        )
+    except Exception as exc:
+        logger.warning("the model test was not updated: %s", type(exc).__name__)
+
+
 def _loop(after: Callable[[], None]) -> None:
     while not _stop.is_set():
         run_once()
@@ -59,6 +71,7 @@ def _loop(after: Callable[[], None]) -> None:
             after()  # recompute tonight now, so that the next page view does not wait
         except Exception:  # the updater must outlive one bad slate
             logger.exception("could not refresh tonight's projections")
+        score_model()
         _stop.wait(EVERY_SECONDS)
 
 

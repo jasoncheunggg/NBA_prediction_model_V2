@@ -316,6 +316,7 @@ def load_injury_status(
     *,
     seasons: list[str] | None = None,
     slate_date: date | None = None,
+    cutoffs: dict[str, pd.Timestamp] | None = None,
 ) -> pd.DataFrame:
     """Pre-game reported status per (game, player), from the latest valid report.
 
@@ -399,6 +400,11 @@ def load_injury_status(
         hours_before_tipoff=(tipoff - published).dt.total_seconds() / 3600.0,
     )
     frame = frame[frame["hours_before_tipoff"] > 0]
+    if cutoffs:
+        # For comparing with a bookmaker price taken at a known time: later reports would
+        # give the model news the price did not contain.
+        limit = pd.to_datetime(frame["game_id"].map(cutoffs))
+        frame = frame[limit.isna() | (pd.to_datetime(frame["report_timestamp"]) <= limit)]
     if frame.empty:
         return pd.DataFrame(
             columns=[

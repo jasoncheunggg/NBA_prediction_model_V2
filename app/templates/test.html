@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% macro pts(x) %}{{ '%+.1f'|format(((100 * x)|round(1)) + 0.0) }}{% endmacro %}
+{% macro results(r, judge) %}
+<table><thead><tr><th>Stat</th><th>Predicted over</th><th>Actually over</th><th>Luck alone explains</th><th>Calibration error</th><th>Most luck allows</th><th>Against his last 20 games</th><th>Result</th></tr></thead><tbody>
+{% for s, x in r.stats.items() %}<tr><td>{{ stats[s] }}</td><td>{{ '%.1f%%'|format(100 * x.predicted) }}</td><td>{{ '%.1f%%'|format(100 * x.actual) }}</td>
+<td>{{ '%.1f to %.1f%%'|format(100 * (x.predicted - x.gap_band[1]), 100 * (x.predicted - x.gap_band[0])) }}</td>
+<td>{{ '%.1f'|format(100 * x.ece) }}</td><td>{{ '%.1f'|format(100 * x.ece_top) }}</td><td>{{ '%.1f%% %s'|format(x.vs_benchmark|abs, 'better' if x.vs_benchmark < 0 else 'worse') }}</td>
+<td>{% if judge %}{% if x.passed %}Pass{% else %}<span class="warn">Fail: {{ 'calibration' if x.better else 'not better than his last 20 games' }}</span>{% endif %}{% else %}{{ 'Normal' if x.gap_normal and x.calibrated else 'Outside the luck band' }}{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+<p class="dim">{{ r.nights }} night{{ 's' if r.nights != 1 }}, {{ r.games }} games, {{ r.player_games }} player-games.</p>
+{% endmacro %}
+{% block title %}Model test{% endblock %}
+{% block body %}
+<h1>Model test</h1>
+<p class="dim">How the model does on games it never trained on. The rules were fixed on 23 December 2026, before the results, and are in docs/test-plan.md. "Luck" is measured by simulating the same games 1,000 times as if the model were exactly right.</p>
+{% if not result %}<p>No results yet. They appear a minute or two after the app starts.</p>{% else %}
+<section class="card"><h2>New games, from 23 December</h2>
+{% if result.new %}{{ results(result.new, result.new.nights >= min_nights) }}
+{% if result.new.nights < min_nights %}<p>Too early to say: {{ result.new.nights }} of at least {{ min_nights }} nights.</p>{% endif %}
+{% else %}<p>Nothing finished yet. Games are scored automatically once their box scores are in.</p>{% endif %}
+</section>
+{% if result.last_night and result.new.nights > 1 %}<section class="card"><h2>Latest night, {{ result.last_night.date }}</h2>{{ results(result.last_night, false) }}<p class="dim">One night is mostly luck, so it is never judged as a pass or fail.</p></section>{% endif %}
+<section class="card"><h2>Against bookmakers</h2>
+{% if result.market %}{% set m = result.market %}
+<table><thead><tr><th>Same lines, lower is better</th><th>Model</th><th>Bookmakers</th></tr></thead><tbody>
+<tr><td>Average squared error (Brier)</td><td>{{ '%.4f'|format(m.brier_model) }}</td><td>{{ '%.4f'|format(m.brier_market) }}</td></tr></tbody></table>
+<p>{{ m.lines }} lines over {{ m.nights }} night{{ 's' if m.nights != 1 }}. {% if not m.enough %}Too early to say: this needs at least 500 lines over 10 nights.{% elif m.high < 0 %}The model was closer than the bookmakers.{% elif m.low > 0 %}The bookmakers were closer than the model.{% else %}No clear difference.{% endif %}</p>
+{% if m.enough %}<p>Betting one unit wherever the model saw value: {{ m.bets }} bets, {{ '%+.1f'|format(m.profit) }} units{% if m.return is defined %} ({{ '%+.0f%%'|format(100 * m.return) }} per bet; luck and all, somewhere from {{ '%+.0f%%'|format(100 * m.return_low) }} to {{ '%+.0f%%'|format(100 * m.return_high) }}){% endif %}.</p>{% else %}<p class="dim">Betting results stay hidden until then, because early profits or losses are nearly all luck.</p>{% endif %}
+{% else %}<p>No graded odds yet. Prices are collected while the app is open in the 3 hours before a game{% if not has_key %}, once an odds key is set up{% endif %}.</p>{% endif %}
+</section>
+<section class="card"><h2>Season so far, up to 22 December</h2>{{ results(result.season, true) }}
+<h3>Top scorers against everyone else</h3>
+<table><thead><tr><th>Group</th><th>Stat</th><th>Overs predicted too high by</th><th>Luck alone explains</th><th></th></tr></thead><tbody>
+{% for g in result.groups %}<tr><td>{{ g.group }}</td><td>{{ stats[g.stat] }}</td><td>{{ pts(g.gap) }} points</td><td>{{ pts(g.band[0]) }} to {{ pts(g.band[1]) }}</td><td>{% if not g.normal %}<span class="warn">Outside the luck band</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+<p class="dim">Points here are percentage points. With eight rows, one lands outside by luck about a third of the time.</p>
+</section>
+<p class="dim">Counts players with at least 18 expected minutes. "His last 20 games" uses the raw spread of a player's previous 20 games. That is an easy opponent: against a smoothed version, the model's lead shrinks to roughly 1 to 3%. Even an exactly right model would fail at least one of the four stats about one time in six. The first two days of the season are missing, because nobody had played recently enough to project.</p>
+{% endif %}
+{% endblock %}

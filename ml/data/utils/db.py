@@ -70,6 +70,8 @@ CREATE OR REPLACE FUNCTION refuse_change() RETURNS trigger AS $$
 BEGIN RAISE EXCEPTION '% is append-only', TG_TABLE_NAME; END $$ LANGUAGE plpgsql;
 CREATE OR REPLACE TRIGGER line_checks_append_only BEFORE UPDATE OR DELETE ON line_checks
     FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
+CREATE OR REPLACE TRIGGER prop_odds_no_edits BEFORE UPDATE ON prop_odds
+    FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
 CREATE OR REPLACE TRIGGER parlay_checks_append_only BEFORE UPDATE OR DELETE ON parlay_checks
     FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
 """

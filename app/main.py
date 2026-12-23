@@ -200,6 +200,16 @@ def track_record(request: Request, session: Session = Depends(get_db)):
     )
 
 
+@app.get("/test")
+def model_test(request: Request, session: Session = Depends(get_db)):
+    """Results of docs/test-plan.md, written by ml.evaluation.season_test."""
+    from ml.data.ingest_odds import api_key
+    from ml.evaluation.season_test import MIN_NIGHTS, read_results
+
+    return page(request, "test.html", session, result=read_results(), min_nights=MIN_NIGHTS,
+                has_key=api_key() is not None)
+
+
 if __name__ == "__main__":
     import uvicorn
 

@@ -37,3 +37,7 @@ choice of v2. No part of the model was fitted on them. Test 2 is clean.
 
 Forecasts are rebuilt after the games from what was known before tip-off: earlier games only, and
 injury reports published before the start.
+
+*Clarified 23 December 2026, before any odds were collected:* against bookmakers, the forecast
+uses only injury reports published by the time the prices were taken, and all prices for a game
+come from the same look. Otherwise later news would pass for value.

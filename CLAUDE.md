@@ -6,7 +6,7 @@ A local tool for one person, on one Mac. Pick a player in tonight's slate, type 
 combined into a parlay. Lines are
 typed by hand. The owner is still learning: explain non-obvious choices in commit messages.
 
-Out of scope for the MVP: odds APIs, deployment, accounts, team-game forecasts, a
+Out of scope for the MVP: deployment, accounts, team-game forecasts, a
 separate frontend framework.
 
 ## Known issue: VPNs block stats.nba.com
@@ -72,6 +72,9 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 - Show odds as fractions in the owner's style (3/1, 22/10), never American or decimal.
 - A new feature stays only if it beats the active model on the same held-out games.
 - Model versions are never overwritten. `ml/models/active_model.txt` names the served one.
+- `docs/test-plan.md` holds the frozen rules of the live test. Never change them, or the frozen
+  model, once results exist; a change starts a new dated test.
+- Against bookmakers, a forecast may only use injury reports published before the price was taken.
 - Results live in [docs/results.md](docs/results.md), never here.
 
 ## Data quirks
@@ -85,7 +88,8 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 - Tracked matchups start in 2017-18 and have no playoffs. Don't re-check.
 - Cancelled games are stored 0-0; exclude them everywhere.
 - Name aliases go in `ml/data/utils/player_names.py`, only after checking team and date overlap.
-- The NBA data is scraped: never commit or publish it.
+- The NBA data is scraped: never commit or publish it. The same goes for `prop_odds`, which must
+  also be deleted if the odds account is closed. The odds key lives only in `.env`.
 
 ## Environment and commands
 
