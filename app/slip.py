@@ -63,8 +63,8 @@ def price(session: Session, legs: list[dict]) -> list[dict]:
         r = rows.iloc[0]
         over = float(prob_exceeds(r[f"{leg['stat']}_q"], leg["line"])[0])
         status = r["status"] if isinstance(r["status"], str) else ""
-        if not status and r.get("last_status"):
-            status = f"{r['last_status']} last game, no report yet"
+        if status and r["no_report"]:
+            status += " last game, no report yet"  # not confirmed, so the leg is allowed
         tipoff = None if pd.isna(r["tipoff_et"]) else pd.Timestamp(r["tipoff_et"]).to_pydatetime()
         started = tipoff is not None and tipoff <= nba_now()
         out.append(
@@ -117,7 +117,7 @@ def show(request: Request, odds: str = "", message: str = "", session: Session =
     slate = get_slate(session, day)
     players = [] if slate.empty else [
         f"{r.full_name} ({r.team})" for r in slate.sort_values("full_name").itertuples()
-        if r.status != "Out"
+        if r.status != "Out" or r.no_report
     ]
     return page(
         request, "parlay.html", session, legs=priced, odds=odds, message=message, day=day,

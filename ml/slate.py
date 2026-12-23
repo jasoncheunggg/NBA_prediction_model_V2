@@ -18,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ml.data.utils.seasons import nba_today
+from ml.features.loaders import INJURY_STATUS_ORDER
 from ml.models.availability import build_pool, predict_availability, predict_minutes_if_playing
 from ml.models.bundle import Bundle, load
 from ml.models.player_statlines import STATLINE_TARGETS, add_statline_features, predict_statline
@@ -32,6 +33,7 @@ def slate_features(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
     pool = build_pool(session, slate_date=day)
     if pool.empty:
         return pool
+    pool = use_last_report(pool, last_known_status(session, day))
     pool["p_play"] = predict_availability(bundle.availability, pool)
     pool["minutes_if_playing"] = predict_minutes_if_playing(bundle.availability, pool)
     pool["expected_minutes"] = pool["p_play"] * pool["minutes_if_playing"]
@@ -45,19 +47,20 @@ def last_known_status(session: Session, day: date) -> pd.DataFrame:
 
     Teams often file only hours before the game. Until then the report says nothing about
     them, which is not the same as everyone being healthy. One row per listed player, or one
-    with no player when nobody was listed. Shown on the page only; the model does not see it.
+    with no player when nobody was listed.
     """
     return pd.read_sql(
         text(
             """
             WITH waiting AS (
-                SELECT t.team_id FROM scheduled_games s
+                SELECT t.team_id, s.tipoff_et FROM scheduled_games s
                   JOIN teams t ON t.team_id IN (s.home_team_id, s.away_team_id)
                  WHERE s.game_date = :day AND NOT EXISTS (
                        SELECT 1 FROM injury_report_entries e
                         WHERE e.team_id = t.team_id AND e.game_date = :day AND e.team_submitted)
             )
-            SELECT w.team_id, e.player_id, e.status AS last_status, e.game_date AS last_status_date
+            SELECT w.team_id, e.player_id, e.status AS last_status,
+                   last.game_date AS report_for, last.edition, w.tipoff_et
               FROM waiting w
               LEFT JOIN LATERAL (
                    SELECT game_date, max(report_timestamp) AS edition FROM injury_report_entries
@@ -71,6 +74,27 @@ def last_known_status(session: Session, day: date) -> pd.DataFrame:
         ).bindparams(day=day),
         session.connection(),
     )
+
+
+def use_last_report(pool: pd.DataFrame, known: pd.DataFrame) -> pd.DataFrame:
+    """Until a team files, assume the statuses of its previous game still hold.
+
+    Someone listed Out plays the next game about 1 time in 10, so this is far better than
+    reading silence as good health. Only for upcoming games: every played game has its own
+    report, so training rows and rebuilt forecasts never need it.
+    """
+    pool = pool.copy()
+    pool["no_report"] = pool["team_id"].isin(known["team_id"])
+    pool["report_for"] = pool["team_id"].map(known.groupby("team_id")["report_for"].first())
+    listed = known.dropna(subset=["player_id", "last_status"]).astype({"player_id": "int64"})
+    pool = pool.merge(listed[["team_id", "player_id", "last_status", "edition", "tipoff_et"]],
+                      on=["team_id", "player_id"], how="left", validate="many_to_one")
+    fill = pool["last_status"].notna()
+    pool["status"] = pool["status"].astype(object).where(~fill, pool["last_status"])
+    pool.loc[fill, "status_rank"] = pool.loc[fill, "last_status"].map(INJURY_STATUS_ORDER)
+    age = (pd.to_datetime(pool["tipoff_et"]) - pd.to_datetime(pool["edition"])).dt.total_seconds() / 3600
+    pool["hours_before_tipoff"] = pool["hours_before_tipoff"].where(~fill, age)
+    return pool.drop(columns=["last_status", "edition", "tipoff_et"])
 
 
 def project_slate(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
@@ -119,20 +143,15 @@ def project_slate(session: Session, bundle: Bundle, day: date) -> pd.DataFrame:
         (rows["current_team_id"] == rows["team_id"])
         | (rows["current_team_id"].isna() & rows["status"].notna())
     ]
-    known = last_known_status(session, day)
-    rows["no_report"] = rows["team_id"].isin(known["team_id"])
-    listed = known.dropna(subset=["player_id"]).astype({"player_id": "int64"})
-    rows = rows.merge(listed, on=["team_id", "player_id"], how="left")
-    rows["last_status"] = rows["last_status"].astype(object).where(rows["last_status"].notna(), None)
     return rows.sort_values(
         ["tipoff_et", "game_id", "team", "expected_minutes"], ascending=[True, True, True, False]
     ).reset_index(drop=True)
 
 
 def note(r) -> str:
-    if isinstance(r.status, str):
-        return r.status
-    return f"{r.last_status} last game, no report yet" if r.last_status else ""
+    if not isinstance(r.status, str):
+        return ""
+    return f"{r.status} last game, no report yet" if r.no_report else r.status
 
 
 def main() -> None:

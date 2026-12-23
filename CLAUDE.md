@@ -86,8 +86,8 @@ resumable and fail-fast: a short timeout and one quick connectivity check that p
 - Never mark an empty response, or a season still in progress, as successfully ingested.
 - `games` holds finished games only; upcoming ones are in `scheduled_games`.
 - Starters: use BoxScoreTraditionalV3 first; V2 is missing most games since 2025-26.
-- A team missing from an injury report (`team_submitted` false) has not filed yet. Never treat or
-  show that as healthy.
+- `team_submitted` false means the team has not filed yet, never that it is healthy. Until it
+  files, `ml/slate.py` uses its previous game's report and the page says so.
 - Injury reports parse from 2019-12-20 and need Java. A missing report for today is not final.
 - Tracked matchups start in 2017-18 and have no playoffs. Don't re-check.
 - Cancelled games are stored 0-0; exclude them everywhere.

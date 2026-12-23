@@ -13,17 +13,17 @@
 <div class="two">
 {% for team, players in g.teams %}
 <table><thead><tr><th>{{ team }}</th><th>Exp. min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>3s</th></tr></thead><tbody>
-{% if players and players[0].no_report %}<tr><td colspan="6" class="warn">{{ team }} has not filed an injury report for this game yet, so anyone here could be out.</td></tr>{% endif %}
+{% if players and players[0].no_report %}<tr class="unfiled"><td colspan="6"><strong>{{ team }} has not filed an injury report yet.</strong><br>{% if isna(players[0].report_for) %}No recent report to go on: anyone could be out.{% else %}Using their report for {{ players[0].report_for.strftime('%-d %B') }} until they do.{% endif %}</td></tr>{% endif %}
 {% for p in players %}
-<tr data-name="{{ p.full_name|lower }}"><td><a href="/player/{{ day }}/{{ p.game_id }}/{{ p.player_id }}">{{ p.full_name }}</a>{% if p.status and not isna(p.status) %} <span class="warn">{{ p.status }}</span>{% elif p.last_status %} <span class="warn">{{ p.last_status }} on {{ p.last_status_date.strftime('%-d %b') }}</span>{% endif %}</td>
-<td>{% if p.last_status == 'Out' %}?{% else %}{{ '%.0f'|format(p.expected_minutes) }}{% endif %}</td>
+<tr data-name="{{ p.full_name|lower }}"><td><a href="/player/{{ day }}/{{ p.game_id }}/{{ p.player_id }}">{{ p.full_name }}</a>{% if p.status and not isna(p.status) %} <span class="warn">{{ p.status }}{{ ' last game' if p.no_report }}</span>{% endif %}</td>
+<td>{{ '%.0f'|format(p.expected_minutes) }}</td>
 {% for s in stats %}<td>{{ '%.1f'|format(p[s ~ '_q'][3]) }}</td>{% endfor %}</tr>
 {% endfor %}
 </tbody></table>
 {% endfor %}
 </div></section>
 {% endfor %}
-<p class="dim">Stats are projected medians if he plays. Expected minutes already include the chance he sits out. A "?" means he was out last game and his team has not reported yet.</p>
+<p class="dim">Stats are projected medians if he plays. Expected minutes already include the chance he sits out.</p>
 <script>
 // Coming back to an old tab: fetch the current numbers, unless a search is in progress.
 const opened = Date.now();
